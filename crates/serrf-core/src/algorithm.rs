@@ -1,6 +1,6 @@
-use ndarray::Array2;
 use crate::error::SerrfError;
 use crate::model::{IntensityMatrix, SampleMeta, SampleType, SerrfConfig, SerrfInput, SerrfOutput};
+use ndarray::Array2;
 
 /// Internal trait parameterizing the normalization loop over the RF backend.
 /// Visibility is pub(crate) so test modules can inject fakes.
@@ -45,16 +45,19 @@ impl Regressor for SmartcoreRegressor {
         let x_all_dm = to_dense_matrix(x_all);
         let y_vec = y_train.to_vec();
 
-        let model = RandomForestRegressor::fit(&x_train_dm, &y_vec, params)
+        let model = RandomForestRegressor::fit(&x_train_dm, &y_vec, params).map_err(|e| {
+            SerrfError::ModelFailed {
+                compound_id: String::new(),
+                reason: e.to_string(),
+            }
+        })?;
+
+        model
+            .predict(&x_all_dm)
             .map_err(|e| SerrfError::ModelFailed {
                 compound_id: String::new(),
                 reason: e.to_string(),
-            })?;
-
-        model.predict(&x_all_dm).map_err(|e| SerrfError::ModelFailed {
-            compound_id: String::new(),
-            reason: e.to_string(),
-        })
+            })
     }
 }
 
@@ -63,12 +66,9 @@ pub fn normalize(input: &SerrfInput, config: &SerrfConfig) -> Result<SerrfOutput
     normalize_inner(input, config, &SmartcoreRegressor)
 }
 
-fn split_qc_indices(
-    all_qc: &[usize],
-    config: &SerrfConfig,
-) -> (Vec<usize>, Vec<usize>, bool) {
-    use rand::{SeedableRng, seq::SliceRandom};
+fn split_qc_indices(all_qc: &[usize], config: &SerrfConfig) -> (Vec<usize>, Vec<usize>, bool) {
     use rand::rngs::StdRng;
+    use rand::{seq::SliceRandom, SeedableRng};
 
     let n_qc = all_qc.len();
     let min_needed = config.min_qc_train_samples + config.min_qc_validate_samples;
@@ -85,7 +85,11 @@ fn split_qc_indices(
     shuffled.shuffle(&mut rng);
 
     let split = n_qc - n_validate;
-    (shuffled[..split].to_vec(), shuffled[split..].to_vec(), false)
+    (
+        shuffled[..split].to_vec(),
+        shuffled[split..].to_vec(),
+        false,
+    )
 }
 
 fn compute_injection_order_norm(meta: &[&SampleMeta]) -> Vec<f64> {
@@ -102,11 +106,14 @@ fn compute_batch_indices(meta: &[&SampleMeta]) -> Vec<f64> {
     let mut labels: Vec<&str> = meta.iter().map(|m| m.batch.as_str()).collect();
     labels.sort_unstable();
     labels.dedup();
-    let label_to_idx: std::collections::HashMap<&str, f64> = labels.iter()
+    let label_to_idx: std::collections::HashMap<&str, f64> = labels
+        .iter()
         .enumerate()
         .map(|(i, &l)| (l, i as f64))
         .collect();
-    meta.iter().map(|m| label_to_idx[m.batch.as_str()]).collect()
+    meta.iter()
+        .map(|m| label_to_idx[m.batch.as_str()])
+        .collect()
 }
 
 fn build_feature_matrix(
@@ -156,7 +163,9 @@ fn apply_medians(x: &Array2<f64>, medians: &[f64], _epsilon: f64) -> Array2<f64>
 
 fn mean_finite(values: &[f64]) -> Option<f64> {
     let finite: Vec<f64> = values.iter().copied().filter(|v| v.is_finite()).collect();
-    if finite.is_empty() { return None; }
+    if finite.is_empty() {
+        return None;
+    }
     Some(finite.iter().sum::<f64>() / finite.len() as f64)
 }
 
@@ -171,18 +180,18 @@ pub(crate) fn normalize_inner<R: Regressor>(
     config: &SerrfConfig,
     regressor: &R,
 ) -> Result<SerrfOutput, SerrfError> {
-    use rayon::prelude::*;
-    use crate::model::{CompoundReport, SerrfReport, SerrfWarning, SkipReason};
     use crate::metrics::{improvement_ratio, median, rsd};
+    use crate::model::{CompoundReport, SerrfReport, SerrfWarning, SkipReason};
+    use rayon::prelude::*;
 
     let n_compounds = input.intensities.compound_ids.len();
     let n_samples = input.intensities.sample_ids.len();
 
-    let meta: Vec<&SampleMeta> = (0..n_samples)
-        .map(|i| input.metadata_at(i))
-        .collect();
+    let meta: Vec<&SampleMeta> = (0..n_samples).map(|i| input.metadata_at(i)).collect();
 
-    let all_qc_indices: Vec<usize> = meta.iter().enumerate()
+    let all_qc_indices: Vec<usize> = meta
+        .iter()
+        .enumerate()
         .filter(|(_, m)| m.sample_type == SampleType::Qc)
         .map(|(i, _)| i)
         .collect();
@@ -197,41 +206,50 @@ pub(crate) fn normalize_inner<R: Regressor>(
 
     let has_explicit_validate = meta.iter().any(|m| m.sample_type == SampleType::Validate);
 
-    let (qc_train_indices, qc_validate_indices, validation_split_skipped) =
-        if has_explicit_validate {
-            let val: Vec<usize> = meta.iter().enumerate()
-                .filter(|(_, m)| m.sample_type == SampleType::Validate)
-                .map(|(i, _)| i)
-                .collect();
-            (all_qc_indices, val, false)
-        } else {
-            split_qc_indices(&all_qc_indices, config)
-        };
+    let (qc_train_indices, qc_validate_indices, validation_split_skipped) = if has_explicit_validate
+    {
+        let val: Vec<usize> = meta
+            .iter()
+            .enumerate()
+            .filter(|(_, m)| m.sample_type == SampleType::Validate)
+            .map(|(i, _)| i)
+            .collect();
+        (all_qc_indices, val, false)
+    } else {
+        split_qc_indices(&all_qc_indices, config)
+    };
 
     let inj_norm = compute_injection_order_norm(&meta);
     let batch_idx = compute_batch_indices(&meta);
     let all_sample_indices: Vec<usize> = (0..n_samples).collect();
 
     let correlated_eligible: Vec<usize> = if config.use_correlated_compounds {
-        let threshold = (config.min_qc_non_missing_fraction * qc_train_indices.len() as f64)
-            .ceil() as usize;
-        (0..n_compounds).filter(|&k| {
-            qc_train_indices.iter()
-                .filter(|&&j| input.intensities.data[[k, j]].is_finite())
-                .count() >= threshold
-        }).collect()
+        let threshold =
+            (config.min_qc_non_missing_fraction * qc_train_indices.len() as f64).ceil() as usize;
+        (0..n_compounds)
+            .filter(|&k| {
+                qc_train_indices
+                    .iter()
+                    .filter(|&&j| input.intensities.data[[k, j]].is_finite())
+                    .count()
+                    >= threshold
+            })
+            .collect()
     } else {
         vec![]
     };
 
     // Per-compound work runs in parallel; results collected in index order.
-    let compound_results: Vec<CompoundResult> = input.intensities.compound_ids
+    let compound_results: Vec<CompoundResult> = input
+        .intensities
+        .compound_ids
         .par_iter()
         .enumerate()
         .map(|(i, compound_id)| {
             let seed = config.random_seed.wrapping_add(i as u64);
 
-            let valid_qc_pairs: Vec<(usize, f64)> = qc_train_indices.iter()
+            let valid_qc_pairs: Vec<(usize, f64)> = qc_train_indices
+                .iter()
                 .map(|&j| (j, input.intensities.data[[i, j]]))
                 .filter(|(_, v)| v.is_finite())
                 .collect();
@@ -260,13 +278,15 @@ pub(crate) fn normalize_inner<R: Regressor>(
             let qc_train_vals_before: Vec<f64> = valid_qc_pairs.iter().map(|(_, v)| *v).collect();
             let qc_train_rsd_before = rsd(&qc_train_vals_before, config.epsilon);
 
-            let qc_validate_vals_before: Vec<f64> = qc_validate_indices.iter()
+            let qc_validate_vals_before: Vec<f64> = qc_validate_indices
+                .iter()
                 .map(|&j| input.intensities.data[[i, j]])
                 .filter(|v| v.is_finite())
                 .collect();
             let qc_validate_rsd_before = rsd(&qc_validate_vals_before, config.epsilon);
 
-            let correlated_for_i: Vec<usize> = correlated_eligible.iter()
+            let correlated_for_i: Vec<usize> = correlated_eligible
+                .iter()
                 .copied()
                 .filter(|&k| k != i)
                 .collect();
@@ -275,52 +295,65 @@ pub(crate) fn normalize_inner<R: Regressor>(
             let y_train: Vec<f64> = valid_qc_pairs.iter().map(|(_, v)| *v).collect();
 
             let x_qc_raw = build_feature_matrix(
-                &valid_qc_indices, &inj_norm, &batch_idx, &correlated_for_i, &input.intensities,
+                &valid_qc_indices,
+                &inj_norm,
+                &batch_idx,
+                &correlated_for_i,
+                &input.intensities,
             );
             let (x_qc, medians) = impute_with_medians(&x_qc_raw, config.epsilon);
 
             let x_all_raw = build_feature_matrix(
-                &all_sample_indices, &inj_norm, &batch_idx, &correlated_for_i, &input.intensities,
+                &all_sample_indices,
+                &inj_norm,
+                &batch_idx,
+                &correlated_for_i,
+                &input.intensities,
             );
             let x_all = apply_medians(&x_all_raw, &medians, config.epsilon);
 
             let y_hat_all = match regressor.fit_and_predict(&x_qc, &y_train, &x_all, seed, config) {
                 Ok(v) => v,
-                Err(_) => return CompoundResult {
-                    report: CompoundReport {
-                        compound_id: compound_id.clone(),
-                        normalized: false,
-                        skip_reason: Some(SkipReason::ModelTrainingFailed),
-                        valid_qc_train_values: valid_qc_count,
-                        ..Default::default()
-                    },
-                    normalized_row: None,
-                    warnings: vec![SerrfWarning::CompoundSkipped {
-                        compound_id: compound_id.clone(),
-                        reason: SkipReason::ModelTrainingFailed,
-                    }],
-                },
+                Err(_) => {
+                    return CompoundResult {
+                        report: CompoundReport {
+                            compound_id: compound_id.clone(),
+                            normalized: false,
+                            skip_reason: Some(SkipReason::ModelTrainingFailed),
+                            valid_qc_train_values: valid_qc_count,
+                            ..Default::default()
+                        },
+                        normalized_row: None,
+                        warnings: vec![SerrfWarning::CompoundSkipped {
+                            compound_id: compound_id.clone(),
+                            reason: SkipReason::ModelTrainingFailed,
+                        }],
+                    }
+                }
             };
 
-            let qc_preds: Vec<f64> = valid_qc_indices.iter()
+            let qc_preds: Vec<f64> = valid_qc_indices
+                .iter()
                 .map(|&j| y_hat_all[j])
                 .filter(|v| v.is_finite())
                 .collect();
             let anchor = match mean_finite(&qc_preds) {
                 Some(a) if a.abs() >= config.epsilon => a,
-                _ => return CompoundResult {
-                    report: CompoundReport {
-                        compound_id: compound_id.clone(),
-                        normalized: false,
-                        skip_reason: Some(SkipReason::InvalidAnchor),
-                        valid_qc_train_values: valid_qc_count,
-                        ..Default::default()
-                    },
-                    normalized_row: None,
-                    warnings: vec![SerrfWarning::InvalidAnchor {
-                        compound_id: compound_id.clone(),
-                    }],
-                },
+                _ => {
+                    return CompoundResult {
+                        report: CompoundReport {
+                            compound_id: compound_id.clone(),
+                            normalized: false,
+                            skip_reason: Some(SkipReason::InvalidAnchor),
+                            valid_qc_train_values: valid_qc_count,
+                            ..Default::default()
+                        },
+                        normalized_row: None,
+                        warnings: vec![SerrfWarning::InvalidAnchor {
+                            compound_id: compound_id.clone(),
+                        }],
+                    }
+                }
             };
 
             let mut row: Vec<f64> = (0..n_samples)
@@ -347,13 +380,15 @@ pub(crate) fn normalize_inner<R: Regressor>(
                 }
             }
 
-            let qc_train_vals_after: Vec<f64> = valid_qc_indices.iter()
+            let qc_train_vals_after: Vec<f64> = valid_qc_indices
+                .iter()
                 .map(|&j| row[j])
                 .filter(|v| v.is_finite())
                 .collect();
             let qc_train_rsd_after = rsd(&qc_train_vals_after, config.epsilon);
 
-            let qc_validate_vals_after: Vec<f64> = qc_validate_indices.iter()
+            let qc_validate_vals_after: Vec<f64> = qc_validate_indices
+                .iter()
                 .map(|&j| row[j])
                 .filter(|v| v.is_finite())
                 .collect();
@@ -386,7 +421,9 @@ pub(crate) fn normalize_inner<R: Regressor>(
 
     for (i, result) in compound_results.into_iter().enumerate() {
         if let Some(row) = result.normalized_row {
-            normalized_data.row_mut(i).assign(&ndarray::ArrayView1::from(&row));
+            normalized_data
+                .row_mut(i)
+                .assign(&ndarray::ArrayView1::from(&row));
             compounds_normalized += 1;
         } else {
             compounds_skipped += 1;
@@ -397,10 +434,30 @@ pub(crate) fn normalize_inner<R: Regressor>(
 
     // Summary metrics across normalized compounds only
     let norm: Vec<&CompoundReport> = compound_reports.iter().filter(|r| r.normalized).collect();
-    let mq_tr_b = median(&norm.iter().filter_map(|r| r.qc_train_rsd_before).collect::<Vec<_>>());
-    let mq_tr_a = median(&norm.iter().filter_map(|r| r.qc_train_rsd_after).collect::<Vec<_>>());
-    let mq_val_b = median(&norm.iter().filter_map(|r| r.qc_validate_rsd_before).collect::<Vec<_>>());
-    let mq_val_a = median(&norm.iter().filter_map(|r| r.qc_validate_rsd_after).collect::<Vec<_>>());
+    let mq_tr_b = median(
+        &norm
+            .iter()
+            .filter_map(|r| r.qc_train_rsd_before)
+            .collect::<Vec<_>>(),
+    );
+    let mq_tr_a = median(
+        &norm
+            .iter()
+            .filter_map(|r| r.qc_train_rsd_after)
+            .collect::<Vec<_>>(),
+    );
+    let mq_val_b = median(
+        &norm
+            .iter()
+            .filter_map(|r| r.qc_validate_rsd_before)
+            .collect::<Vec<_>>(),
+    );
+    let mq_val_a = median(
+        &norm
+            .iter()
+            .filter_map(|r| r.qc_validate_rsd_after)
+            .collect::<Vec<_>>(),
+    );
 
     let report = SerrfReport {
         compounds_total: n_compounds,
@@ -432,9 +489,7 @@ pub(crate) fn normalize_inner<R: Regressor>(
 
 fn to_dense_matrix(arr: &Array2<f64>) -> smartcore::linalg::basic::matrix::DenseMatrix<f64> {
     use smartcore::linalg::basic::matrix::DenseMatrix;
-    let rows: Vec<Vec<f64>> = arr.rows().into_iter()
-        .map(|row| row.to_vec())
-        .collect();
+    let rows: Vec<Vec<f64>> = arr.rows().into_iter().map(|row| row.to_vec()).collect();
     DenseMatrix::from_2d_vec(&rows)
 }
 
@@ -514,14 +569,16 @@ pub(crate) mod test_regressors {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use super::test_regressors::*;
+    use super::*;
     use crate::io::load_input;
     use crate::model::{SerrfWarning, SkipReason};
     use std::path::Path;
 
     fn fixture_input(name: &str) -> SerrfInput {
-        let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures").join(name);
+        let base = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures")
+            .join(name);
         let int_f = std::fs::File::open(base.join("intensities.csv")).unwrap();
         let meta_f = std::fs::File::open(base.join("metadata.csv")).unwrap();
         load_input(int_f, meta_f).unwrap()
@@ -591,13 +648,18 @@ mod tests {
             qc_validation_fraction: 0.0,
             ..SerrfConfig::default()
         };
-        let regressor = SelectiveNanRegressor { nan_indices: vec![3], constant: 10.0 };
+        let regressor = SelectiveNanRegressor {
+            nan_indices: vec![3],
+            constant: 10.0,
+        };
         let out = normalize_inner(&input, &config, &regressor).unwrap();
         assert!(out.intensities.data[[0, 3]].is_nan());
         assert!(out.report.compounds[0].invalid_prediction_count > 0);
-        let has_invalid_warn = out.report.warnings.iter().any(|w| {
-            matches!(w, SerrfWarning::InvalidPrediction { .. })
-        });
+        let has_invalid_warn = out
+            .report
+            .warnings
+            .iter()
+            .any(|w| matches!(w, SerrfWarning::InvalidPrediction { .. }));
         assert!(has_invalid_warn);
     }
 
@@ -638,7 +700,10 @@ mod tests {
             ..SerrfConfig::default()
         };
         let result = normalize_inner(&input, &config, &ConstantRegressor(10.0));
-        assert!(matches!(result, Err(SerrfError::InsufficientQcSamples { .. })));
+        assert!(matches!(
+            result,
+            Err(SerrfError::InsufficientQcSamples { .. })
+        ));
     }
 
     #[test]
@@ -659,7 +724,11 @@ mod tests {
             for j in 0..out1.intensities.data.ncols() {
                 let a = out1.intensities.data[[i, j]];
                 let b = out2.intensities.data[[i, j]];
-                if a.is_nan() { assert!(b.is_nan()); } else { assert_eq!(a, b); }
+                if a.is_nan() {
+                    assert!(b.is_nan());
+                } else {
+                    assert_eq!(a, b);
+                }
             }
         }
     }

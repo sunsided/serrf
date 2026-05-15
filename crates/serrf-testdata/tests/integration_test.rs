@@ -22,10 +22,7 @@ fn synthetic_output_shape_matches_input() {
     let input = generate_dataset(&default_synthetic_config());
     let config = default_serrf_config();
     let out = normalize(&input, &config).unwrap();
-    assert_eq!(
-        out.intensities.data.shape(),
-        input.intensities.data.shape()
-    );
+    assert_eq!(out.intensities.data.shape(), input.intensities.data.shape());
 }
 
 #[test]
@@ -44,7 +41,10 @@ fn synthetic_qc_rsd_improves() {
     let input = generate_dataset(&default_synthetic_config());
     let config = default_serrf_config();
     let out = normalize(&input, &config).unwrap();
-    let before = out.report.median_qc_train_rsd_before.expect("no before RSD");
+    let before = out
+        .report
+        .median_qc_train_rsd_before
+        .expect("no before RSD");
     let after = out.report.median_qc_train_rsd_after.expect("no after RSD");
     assert!(
         after < before,
@@ -57,7 +57,9 @@ fn synthetic_qc_train_improvement_ratio_above_threshold() {
     let input = generate_dataset(&default_synthetic_config());
     let config = default_serrf_config();
     let out = normalize(&input, &config).unwrap();
-    let ratio = out.report.qc_train_rsd_improvement_ratio
+    let ratio = out
+        .report
+        .qc_train_rsd_improvement_ratio
         .expect("improvement ratio missing");
     assert!(
         ratio > 1.2,

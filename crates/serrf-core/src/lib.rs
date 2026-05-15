@@ -1,14 +1,14 @@
+pub mod algorithm;
 pub mod error;
-pub mod model;
 pub mod io;
 pub mod metrics;
-pub mod algorithm;
+pub mod model;
 
-pub use error::SerrfError;
-pub use model::{
-    CompoundReport, IntensityMatrix, SampleMeta, SampleType,
-    SerrfConfig, SerrfInput, SerrfOutput, SerrfReport, SerrfWarning, SkipReason,
-};
 pub use algorithm::normalize;
+pub use error::SerrfError;
 pub use io::{load_input, write_intensities};
 pub use metrics::{improvement_ratio, median, rsd};
+pub use model::{
+    CompoundReport, IntensityMatrix, SampleMeta, SampleType, SerrfConfig, SerrfInput, SerrfOutput,
+    SerrfReport, SerrfWarning, SkipReason,
+};

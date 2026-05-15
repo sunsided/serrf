@@ -1,8 +1,8 @@
-use std::fs::File;
-use anyhow::{Context, Result};
-use serrf_core::{load_input, normalize, write_intensities, SerrfConfig};
 use crate::args::NormalizeArgs;
 use crate::output::print_summary;
+use anyhow::{Context, Result};
+use serrf_core::{load_input, normalize, write_intensities, SerrfConfig};
+use std::fs::File;
 
 pub fn run(args: &NormalizeArgs, quiet: bool) -> Result<()> {
     let config = SerrfConfig {
@@ -22,23 +22,18 @@ pub fn run(args: &NormalizeArgs, quiet: bool) -> Result<()> {
     let meta_file = File::open(&args.metadata)
         .with_context(|| format!("opening metadata file {:?}", args.metadata))?;
 
-    let input = load_input(int_file, meta_file)
-        .with_context(|| "parsing input files")?;
+    let input = load_input(int_file, meta_file).with_context(|| "parsing input files")?;
 
-    let output = normalize(&input, &config)
-        .with_context(|| "running SERRF normalization")?;
+    let output = normalize(&input, &config).with_context(|| "running SERRF normalization")?;
 
     if output.report.compounds_normalized == 0 {
-        anyhow::bail!(
-            "no compounds were normalized — check input data and QC sample count"
-        );
+        anyhow::bail!("no compounds were normalized — check input data and QC sample count");
     }
 
     // Write normalized CSV
     let out_file = File::create(&args.output)
         .with_context(|| format!("creating output file {:?}", args.output))?;
-    write_intensities(&output.intensities, out_file)
-        .with_context(|| "writing normalized CSV")?;
+    write_intensities(&output.intensities, out_file).with_context(|| "writing normalized CSV")?;
 
     // Write JSON report
     let report_file = File::create(&args.report)
@@ -48,10 +43,7 @@ pub fn run(args: &NormalizeArgs, quiet: bool) -> Result<()> {
 
     if !quiet {
         print_summary(&output.report);
-        eprintln!(
-            "Wrote {:?} and {:?}.",
-            args.output, args.report
-        );
+        eprintln!("Wrote {:?} and {:?}.", args.output, args.report);
     }
 
     Ok(())

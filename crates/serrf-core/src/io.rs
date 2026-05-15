@@ -1,7 +1,7 @@
-use std::collections::{HashMap, HashSet};
-use std::io::{Read, Write};
 use ndarray::Array2;
 use serde::Deserialize;
+use std::collections::{HashMap, HashSet};
+use std::io::{Read, Write};
 
 use crate::error::SerrfError;
 use crate::model::{IntensityMatrix, SampleMeta, SampleType, SerrfInput};
@@ -15,7 +15,9 @@ pub fn parse_intensities(reader: impl Read) -> Result<IntensityMatrix, SerrfErro
     let mut seen_samples = HashSet::new();
     for id in &sample_ids {
         if !seen_samples.insert(id.clone()) {
-            return Err(SerrfError::DuplicateSampleId { sample_id: id.clone() });
+            return Err(SerrfError::DuplicateSampleId {
+                sample_id: id.clone(),
+            });
         }
     }
 
@@ -37,11 +39,15 @@ pub fn parse_intensities(reader: impl Read) -> Result<IntensityMatrix, SerrfErro
             if trimmed.is_empty() {
                 row.push(f64::NAN);
             } else {
-                row.push(trimmed.parse::<f64>().map_err(|_| SerrfError::InvalidNumeric {
-                    compound: compound_id.clone(),
-                    sample: sample_ids.get(i).cloned().unwrap_or_default(),
-                    value: trimmed.to_string(),
-                })?);
+                row.push(
+                    trimmed
+                        .parse::<f64>()
+                        .map_err(|_| SerrfError::InvalidNumeric {
+                            compound: compound_id.clone(),
+                            sample: sample_ids.get(i).cloned().unwrap_or_default(),
+                            value: trimmed.to_string(),
+                        })?,
+                );
             }
         }
         compound_ids.push(compound_id);
@@ -54,7 +60,11 @@ pub fn parse_intensities(reader: impl Read) -> Result<IntensityMatrix, SerrfErro
     let data = Array2::from_shape_vec((n_compounds, n_samples), flat)
         .map_err(|e| SerrfError::Internal(e.to_string()))?;
 
-    Ok(IntensityMatrix { compound_ids, sample_ids, data })
+    Ok(IntensityMatrix {
+        compound_ids,
+        sample_ids,
+        data,
+    })
 }
 
 pub fn parse_metadata(reader: impl Read) -> Result<Vec<SampleMeta>, SerrfError> {
@@ -65,13 +75,19 @@ pub fn parse_metadata(reader: impl Read) -> Result<Vec<SampleMeta>, SerrfError> 
     for result in rdr.deserialize::<MetadataRecord>() {
         let rec = result?;
         if !seen.insert(rec.sample_id.clone()) {
-            return Err(SerrfError::DuplicateSampleId { sample_id: rec.sample_id });
+            return Err(SerrfError::DuplicateSampleId {
+                sample_id: rec.sample_id,
+            });
         }
         let sample_type = match rec.sample_type.to_lowercase().as_str() {
             "qc" => SampleType::Qc,
             "sample" => SampleType::Sample,
             "validate" => SampleType::Validate,
-            _ => return Err(SerrfError::UnknownSampleType { value: rec.sample_type }),
+            _ => {
+                return Err(SerrfError::UnknownSampleType {
+                    value: rec.sample_type,
+                })
+            }
         };
         out.push(SampleMeta {
             sample_id: rec.sample_id,
@@ -90,30 +106,39 @@ pub fn load_input(
     let intensities = parse_intensities(intensities_reader)?;
     let metadata_raw = parse_metadata(metadata_reader)?;
 
-    let meta_map: HashMap<&str, &SampleMeta> = metadata_raw.iter()
+    let meta_map: HashMap<&str, &SampleMeta> = metadata_raw
+        .iter()
         .map(|m| (m.sample_id.as_str(), m))
         .collect();
 
-    let intensity_id_set: HashSet<&str> = intensities.sample_ids.iter()
-        .map(String::as_str)
-        .collect();
+    let intensity_id_set: HashSet<&str> =
+        intensities.sample_ids.iter().map(String::as_str).collect();
 
     for id in &intensities.sample_ids {
         if !meta_map.contains_key(id.as_str()) {
-            return Err(SerrfError::MissingMetadata { sample_id: id.clone() });
+            return Err(SerrfError::MissingMetadata {
+                sample_id: id.clone(),
+            });
         }
     }
     for m in &metadata_raw {
         if !intensity_id_set.contains(m.sample_id.as_str()) {
-            return Err(SerrfError::UnknownMetadataSample { sample_id: m.sample_id.clone() });
+            return Err(SerrfError::UnknownMetadataSample {
+                sample_id: m.sample_id.clone(),
+            });
         }
     }
 
-    let metadata: Vec<SampleMeta> = intensities.sample_ids.iter()
+    let metadata: Vec<SampleMeta> = intensities
+        .sample_ids
+        .iter()
         .map(|id| (*meta_map.get(id.as_str()).unwrap()).clone())
         .collect();
 
-    Ok(SerrfInput { intensities, metadata })
+    Ok(SerrfInput {
+        intensities,
+        metadata,
+    })
 }
 
 pub fn write_intensities(
@@ -130,7 +155,11 @@ pub fn write_intensities(
         let mut row = vec![compound_id.clone()];
         for j in 0..intensities.sample_ids.len() {
             let val = intensities.data[[i, j]];
-            row.push(if val.is_nan() { String::new() } else { val.to_string() });
+            row.push(if val.is_nan() {
+                String::new()
+            } else {
+                val.to_string()
+            });
         }
         wtr.write_record(&row)?;
     }
@@ -196,7 +225,10 @@ mod tests {
     fn duplicate_compound_id_errors() {
         let csv = "compound,s1\nfoo,1.0\nfoo,2.0\n";
         let result = parse_intensities(csv.as_bytes());
-        assert!(matches!(result, Err(SerrfError::DuplicateCompoundId { .. })));
+        assert!(matches!(
+            result,
+            Err(SerrfError::DuplicateCompoundId { .. })
+        ));
     }
 
     #[test]

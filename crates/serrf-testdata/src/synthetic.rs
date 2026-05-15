@@ -1,6 +1,6 @@
 use ndarray::Array2;
-use rand::{Rng, SeedableRng};
 use rand::rngs::StdRng;
+use rand::{Rng, SeedableRng};
 use serrf_core::model::{IntensityMatrix, SampleMeta, SampleType, SerrfInput};
 
 /// Configuration for synthetic dataset generation.
@@ -60,7 +60,8 @@ pub fn generate_dataset(cfg: &SyntheticConfig) -> SerrfInput {
     let mut validate_placed = 0usize;
 
     for pos in 0..total {
-        let is_qc = qc_placed < cfg.n_qc && (pos % qc_interval == 0 || pos + (cfg.n_qc - qc_placed) >= total - pos);
+        let is_qc = qc_placed < cfg.n_qc
+            && (pos % qc_interval == 0 || pos + (cfg.n_qc - qc_placed) >= total - pos);
         let is_validate = !is_qc
             && validate_placed < cfg.n_validate
             && (pos + validate_interval - validate_offset).is_multiple_of(validate_interval);
@@ -75,7 +76,10 @@ pub fn generate_dataset(cfg: &SyntheticConfig) -> SerrfInput {
             (SampleType::Sample, "sample")
         };
 
-        let batch = format!("batch_{}", (pos / (total / cfg.n_batches.max(1))).min(cfg.n_batches - 1) + 1);
+        let batch = format!(
+            "batch_{}",
+            (pos / (total / cfg.n_batches.max(1))).min(cfg.n_batches - 1) + 1
+        );
         sample_ids.push(format!("{prefix}_{:04}", pos + 1));
         sample_types.push(stype);
         batches.push(batch);
@@ -96,7 +100,9 @@ pub fn generate_dataset(cfg: &SyntheticConfig) -> SerrfInput {
     let batch_effects: Vec<Vec<f64>> = (0..cfg.n_compounds)
         .map(|_| {
             (0..cfg.n_batches)
-                .map(|_| 1.0 + rng.random_range(-cfg.batch_offset_magnitude..cfg.batch_offset_magnitude))
+                .map(|_| {
+                    1.0 + rng.random_range(-cfg.batch_offset_magnitude..cfg.batch_offset_magnitude)
+                })
                 .collect()
         })
         .collect();
@@ -104,7 +110,11 @@ pub fn generate_dataset(cfg: &SyntheticConfig) -> SerrfInput {
     // Build intensity matrix
     let mut data = Array2::zeros((cfg.n_compounds, total));
     for j in 0..total {
-        let batch_idx: usize = batches[j].trim_start_matches("batch_").parse::<usize>().unwrap_or(1) - 1;
+        let batch_idx: usize = batches[j]
+            .trim_start_matches("batch_")
+            .parse::<usize>()
+            .unwrap_or(1)
+            - 1;
         let inj_frac = j as f64 / total.max(1) as f64;
         let drift = 1.0 + cfg.injection_drift_magnitude * inj_frac;
 
@@ -160,9 +170,21 @@ mod tests {
     fn generate_has_correct_sample_type_counts() {
         let cfg = SyntheticConfig::default();
         let input = generate_dataset(&cfg);
-        let n_qc = input.metadata.iter().filter(|m| m.sample_type == SampleType::Qc).count();
-        let n_val = input.metadata.iter().filter(|m| m.sample_type == SampleType::Validate).count();
-        let n_bio = input.metadata.iter().filter(|m| m.sample_type == SampleType::Sample).count();
+        let n_qc = input
+            .metadata
+            .iter()
+            .filter(|m| m.sample_type == SampleType::Qc)
+            .count();
+        let n_val = input
+            .metadata
+            .iter()
+            .filter(|m| m.sample_type == SampleType::Validate)
+            .count();
+        let n_bio = input
+            .metadata
+            .iter()
+            .filter(|m| m.sample_type == SampleType::Sample)
+            .count();
         assert_eq!(n_qc, cfg.n_qc);
         assert_eq!(n_val, cfg.n_validate);
         assert_eq!(n_bio, cfg.n_samples);

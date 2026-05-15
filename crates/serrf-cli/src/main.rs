@@ -4,7 +4,7 @@ mod output;
 
 use args::{Args, Command};
 use clap::Parser;
-use tracing_subscriber::{EnvFilter, fmt};
+use tracing_subscriber::{fmt, EnvFilter};
 
 fn main() {
     let args = Args::parse();
