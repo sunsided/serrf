@@ -296,168 +296,166 @@ pub(crate) fn normalize_inner<R: Regressor>(
 
         let seed = config.random_seed.wrapping_add(i as u64);
 
-            let valid_qc_pairs: Vec<(usize, f64)> = qc_train_indices
-                .iter()
-                .map(|&j| (j, input.intensities.data[[i, j]]))
-                .filter(|(_, v)| v.is_finite())
-                .collect();
-            let valid_qc_count = valid_qc_pairs.len();
+        let valid_qc_pairs: Vec<(usize, f64)> = qc_train_indices
+            .iter()
+            .map(|&j| (j, input.intensities.data[[i, j]]))
+            .filter(|(_, v)| v.is_finite())
+            .collect();
+        let valid_qc_count = valid_qc_pairs.len();
 
-            let required = (config.min_qc_non_missing_fraction * qc_train_indices.len() as f64)
-                .ceil() as usize;
+        let required =
+            (config.min_qc_non_missing_fraction * qc_train_indices.len() as f64).ceil() as usize;
 
-            if valid_qc_count < required {
+        if valid_qc_count < required {
+            return CompoundResult {
+                report: CompoundReport {
+                    compound_id: compound_id.to_string(),
+                    normalized: false,
+                    skip_reason: Some(SkipReason::InsufficientQc),
+                    valid_qc_train_values: valid_qc_count,
+                    ..Default::default()
+                },
+                normalized_row: None,
+                warnings: vec![SerrfWarning::CompoundSkipped {
+                    compound_id: compound_id.to_string(),
+                    reason: SkipReason::InsufficientQc,
+                }],
+            };
+        }
+
+        let qc_train_vals_before: Vec<f64> = valid_qc_pairs.iter().map(|(_, v)| *v).collect();
+        let qc_train_rsd_before = rsd(&qc_train_vals_before, config.epsilon);
+
+        let qc_validate_vals_before: Vec<f64> = qc_validate_indices
+            .iter()
+            .map(|&j| input.intensities.data[[i, j]])
+            .filter(|v| v.is_finite())
+            .collect();
+        let qc_validate_rsd_before = rsd(&qc_validate_vals_before, config.epsilon);
+
+        let correlated_for_i: Vec<usize> = correlated_eligible
+            .iter()
+            .copied()
+            .filter(|&k| k != i)
+            .collect();
+
+        let valid_qc_indices: Vec<usize> = valid_qc_pairs.iter().map(|(j, _)| *j).collect();
+        let y_train: Vec<f64> = valid_qc_pairs.iter().map(|(_, v)| *v).collect();
+
+        let x_qc_raw = build_feature_matrix(
+            &valid_qc_indices,
+            &inj_norm,
+            &batch_idx,
+            &correlated_for_i,
+            &input.intensities,
+        );
+        let (x_qc, medians) = impute_with_medians(&x_qc_raw, config.epsilon);
+
+        let x_all_raw = build_feature_matrix(
+            &all_sample_indices,
+            &inj_norm,
+            &batch_idx,
+            &correlated_for_i,
+            &input.intensities,
+        );
+        let x_all = apply_medians(&x_all_raw, &medians, config.epsilon);
+
+        let y_hat_all = match regressor.fit_and_predict(&x_qc, &y_train, &x_all, seed, config) {
+            Ok(v) => v,
+            Err(_) => {
                 return CompoundResult {
                     report: CompoundReport {
                         compound_id: compound_id.to_string(),
                         normalized: false,
-                        skip_reason: Some(SkipReason::InsufficientQc),
+                        skip_reason: Some(SkipReason::ModelTrainingFailed),
                         valid_qc_train_values: valid_qc_count,
                         ..Default::default()
                     },
                     normalized_row: None,
                     warnings: vec![SerrfWarning::CompoundSkipped {
                         compound_id: compound_id.to_string(),
-                        reason: SkipReason::InsufficientQc,
+                        reason: SkipReason::ModelTrainingFailed,
                     }],
-                };
+                }
             }
+        };
 
-            let qc_train_vals_before: Vec<f64> = valid_qc_pairs.iter().map(|(_, v)| *v).collect();
-            let qc_train_rsd_before = rsd(&qc_train_vals_before, config.epsilon);
-
-            let qc_validate_vals_before: Vec<f64> = qc_validate_indices
-                .iter()
-                .map(|&j| input.intensities.data[[i, j]])
-                .filter(|v| v.is_finite())
-                .collect();
-            let qc_validate_rsd_before = rsd(&qc_validate_vals_before, config.epsilon);
-
-            let correlated_for_i: Vec<usize> = correlated_eligible
-                .iter()
-                .copied()
-                .filter(|&k| k != i)
-                .collect();
-
-            let valid_qc_indices: Vec<usize> = valid_qc_pairs.iter().map(|(j, _)| *j).collect();
-            let y_train: Vec<f64> = valid_qc_pairs.iter().map(|(_, v)| *v).collect();
-
-            let x_qc_raw = build_feature_matrix(
-                &valid_qc_indices,
-                &inj_norm,
-                &batch_idx,
-                &correlated_for_i,
-                &input.intensities,
-            );
-            let (x_qc, medians) = impute_with_medians(&x_qc_raw, config.epsilon);
-
-            let x_all_raw = build_feature_matrix(
-                &all_sample_indices,
-                &inj_norm,
-                &batch_idx,
-                &correlated_for_i,
-                &input.intensities,
-            );
-            let x_all = apply_medians(&x_all_raw, &medians, config.epsilon);
-
-            let y_hat_all = match regressor.fit_and_predict(&x_qc, &y_train, &x_all, seed, config) {
-                Ok(v) => v,
-                Err(_) => {
-                    return CompoundResult {
-                        report: CompoundReport {
-                            compound_id: compound_id.to_string(),
-                            normalized: false,
-                            skip_reason: Some(SkipReason::ModelTrainingFailed),
-                            valid_qc_train_values: valid_qc_count,
-                            ..Default::default()
-                        },
-                        normalized_row: None,
-                        warnings: vec![SerrfWarning::CompoundSkipped {
-                            compound_id: compound_id.to_string(),
-                            reason: SkipReason::ModelTrainingFailed,
-                        }],
-                    }
-                }
-            };
-
-            let qc_preds: Vec<f64> = valid_qc_indices
-                .iter()
-                .map(|&j| y_hat_all[j])
-                .filter(|v| v.is_finite())
-                .collect();
-            let anchor = match mean_finite(&qc_preds) {
-                Some(a) if a.abs() >= config.epsilon => a,
-                _ => {
-                    return CompoundResult {
-                        report: CompoundReport {
-                            compound_id: compound_id.to_string(),
-                            normalized: false,
-                            skip_reason: Some(SkipReason::InvalidAnchor),
-                            valid_qc_train_values: valid_qc_count,
-                            ..Default::default()
-                        },
-                        normalized_row: None,
-                        warnings: vec![SerrfWarning::InvalidAnchor {
-                            compound_id: compound_id.to_string(),
-                        }],
-                    }
-                }
-            };
-
-            let n = input.intensities.sample_ids.len();
-            let mut row: Vec<f64> = (0..n)
-                .map(|s| input.intensities.data[[i, s]])
-                .collect();
-            let mut compound_warnings: Vec<SerrfWarning> = Vec::new();
-            let mut invalid_prediction_count = 0usize;
-
-            for s in 0..n {
-                let raw = row[s];
-                if raw.is_nan() {
-                    continue;
-                }
-                let pred = y_hat_all[s];
-                if !pred.is_finite() || pred.abs() < config.epsilon {
-                    row[s] = f64::NAN;
-                    invalid_prediction_count += 1;
-                    compound_warnings.push(SerrfWarning::InvalidPrediction {
+        let qc_preds: Vec<f64> = valid_qc_indices
+            .iter()
+            .map(|&j| y_hat_all[j])
+            .filter(|v| v.is_finite())
+            .collect();
+        let anchor = match mean_finite(&qc_preds) {
+            Some(a) if a.abs() >= config.epsilon => a,
+            _ => {
+                return CompoundResult {
+                    report: CompoundReport {
                         compound_id: compound_id.to_string(),
-                        sample_id: input.intensities.sample_ids[s].clone(),
-                    });
-                } else {
-                    row[s] = raw / pred * anchor;
+                        normalized: false,
+                        skip_reason: Some(SkipReason::InvalidAnchor),
+                        valid_qc_train_values: valid_qc_count,
+                        ..Default::default()
+                    },
+                    normalized_row: None,
+                    warnings: vec![SerrfWarning::InvalidAnchor {
+                        compound_id: compound_id.to_string(),
+                    }],
                 }
             }
+        };
 
-            let qc_train_vals_after: Vec<f64> = valid_qc_indices
-                .iter()
-                .map(|&j| row[j])
-                .filter(|v| v.is_finite())
-                .collect();
-            let qc_train_rsd_after = rsd(&qc_train_vals_after, config.epsilon);
+        let n = input.intensities.sample_ids.len();
+        let mut row: Vec<f64> = (0..n).map(|s| input.intensities.data[[i, s]]).collect();
+        let mut compound_warnings: Vec<SerrfWarning> = Vec::new();
+        let mut invalid_prediction_count = 0usize;
 
-            let qc_validate_vals_after: Vec<f64> = qc_validate_indices
-                .iter()
-                .map(|&j| row[j])
-                .filter(|v| v.is_finite())
-                .collect();
-            let qc_validate_rsd_after = rsd(&qc_validate_vals_after, config.epsilon);
-
-            CompoundResult {
-                report: CompoundReport {
-                    compound_id: compound_id.to_string(),
-                    normalized: true,
-                    skip_reason: None,
-                    qc_train_rsd_before,
-                    qc_train_rsd_after,
-                    qc_validate_rsd_before,
-                    qc_validate_rsd_after,
-                    valid_qc_train_values: valid_qc_count,
-                    invalid_prediction_count,
-                },
-                normalized_row: Some(row),
-                warnings: compound_warnings,
+        for s in 0..n {
+            let raw = row[s];
+            if raw.is_nan() {
+                continue;
             }
+            let pred = y_hat_all[s];
+            if !pred.is_finite() || pred.abs() < config.epsilon {
+                row[s] = f64::NAN;
+                invalid_prediction_count += 1;
+                compound_warnings.push(SerrfWarning::InvalidPrediction {
+                    compound_id: compound_id.to_string(),
+                    sample_id: input.intensities.sample_ids[s].clone(),
+                });
+            } else {
+                row[s] = raw / pred * anchor;
+            }
+        }
+
+        let qc_train_vals_after: Vec<f64> = valid_qc_indices
+            .iter()
+            .map(|&j| row[j])
+            .filter(|v| v.is_finite())
+            .collect();
+        let qc_train_rsd_after = rsd(&qc_train_vals_after, config.epsilon);
+
+        let qc_validate_vals_after: Vec<f64> = qc_validate_indices
+            .iter()
+            .map(|&j| row[j])
+            .filter(|v| v.is_finite())
+            .collect();
+        let qc_validate_rsd_after = rsd(&qc_validate_vals_after, config.epsilon);
+
+        CompoundResult {
+            report: CompoundReport {
+                compound_id: compound_id.to_string(),
+                normalized: true,
+                skip_reason: None,
+                qc_train_rsd_before,
+                qc_train_rsd_after,
+                qc_validate_rsd_before,
+                qc_validate_rsd_after,
+                valid_qc_train_values: valid_qc_count,
+                invalid_prediction_count,
+            },
+            normalized_row: Some(row),
+            warnings: compound_warnings,
+        }
     }
 
     // Sequential assembly: write rows into normalized_data, collect reports and warnings.
