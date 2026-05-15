@@ -100,7 +100,7 @@ where
 
 fn split_qc_indices(all_qc: &[usize], config: &SerrfConfig) -> (Vec<usize>, Vec<usize>, bool) {
     use rand::rngs::StdRng;
-    use rand::{seq::SliceRandom, SeedableRng};
+    use rand::{SeedableRng, seq::SliceRandom};
 
     let n_qc = all_qc.len();
     let min_needed = config.min_qc_train_samples + config.min_qc_validate_samples;
@@ -402,7 +402,7 @@ pub(crate) fn normalize_inner<R: Regressor>(
                         compound_id: compound_id.to_string(),
                         reason: SkipReason::ModelTrainingFailed,
                     }],
-                }
+                };
             }
         };
 
@@ -426,7 +426,7 @@ pub(crate) fn normalize_inner<R: Regressor>(
                     warnings: vec![SerrfWarning::InvalidAnchor {
                         compound_id: compound_id.to_string(),
                     }],
-                }
+                };
             }
         };
 

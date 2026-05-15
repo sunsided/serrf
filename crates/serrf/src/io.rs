@@ -94,7 +94,7 @@ pub fn parse_metadata(reader: impl Read) -> Result<Vec<SampleMeta>, SerrfError> 
             _ => {
                 return Err(SerrfError::UnknownSampleType {
                     value: rec.sample_type,
-                })
+                });
             }
         };
         out.push(SampleMeta {

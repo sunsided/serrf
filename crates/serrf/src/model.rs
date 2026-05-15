@@ -209,11 +209,7 @@ pub enum SerrfWarning {
         sample_id: String,
     },
     /// The QC validation split was skipped because there were too few QC samples.
-    ValidationSplitSkipped {
-        n_qc: usize,
-    },
+    ValidationSplitSkipped { n_qc: usize },
     /// The RF anchor (mean prediction at QC training samples) was invalid.
-    InvalidAnchor {
-        compound_id: String,
-    },
+    InvalidAnchor { compound_id: String },
 }

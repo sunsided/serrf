@@ -1,2 +1,2 @@
 pub mod synthetic;
-pub use synthetic::{generate_dataset, SyntheticConfig};
+pub use synthetic::{SyntheticConfig, generate_dataset};

@@ -1,10 +1,10 @@
 [package]
 name = "serrf-testdata"
 version = "0.1.0"
-edition = "2021"
+edition.workspace = true
 publish = false
 
 [dependencies]
-serrf = { path = "../serrf" }
-ndarray = "0.16"
-rand = "0.9"
+serrf.workspace = true
+ndarray.workspace = true
+rand.workspace = true

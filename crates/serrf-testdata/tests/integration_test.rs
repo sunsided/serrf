@@ -1,5 +1,5 @@
-use serrf::{normalize, SerrfConfig};
-use serrf_testdata::{generate_dataset, SyntheticConfig};
+use serrf::{SerrfConfig, normalize};
+use serrf_testdata::{SyntheticConfig, generate_dataset};
 
 fn default_synthetic_config() -> SyntheticConfig {
     SyntheticConfig {
