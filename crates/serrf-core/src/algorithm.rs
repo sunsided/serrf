@@ -23,13 +23,38 @@ pub(crate) struct SmartcoreRegressor;
 impl Regressor for SmartcoreRegressor {
     fn fit_and_predict(
         &self,
-        _x_train: &Array2<f64>,
-        _y_train: &[f64],
-        _x_all: &Array2<f64>,
-        _seed: u64,
-        _config: &SerrfConfig,
+        x_train: &Array2<f64>,
+        y_train: &[f64],
+        x_all: &Array2<f64>,
+        seed: u64,
+        config: &SerrfConfig,
     ) -> Result<Vec<f64>, SerrfError> {
-        todo!("implement in Task 7")
+        use smartcore::ensemble::random_forest_regressor::{
+            RandomForestRegressor, RandomForestRegressorParameters,
+        };
+
+        let params = RandomForestRegressorParameters {
+            n_trees: config.n_trees,
+            max_depth: config.max_depth.map(|d| d as u16),
+            min_samples_leaf: config.min_samples_leaf,
+            seed,
+            ..RandomForestRegressorParameters::default()
+        };
+
+        let x_train_dm = to_dense_matrix(x_train);
+        let x_all_dm = to_dense_matrix(x_all);
+        let y_vec = y_train.to_vec();
+
+        let model = RandomForestRegressor::fit(&x_train_dm, &y_vec, params)
+            .map_err(|e| SerrfError::ModelFailed {
+                compound_id: String::new(),
+                reason: e.to_string(),
+            })?;
+
+        model.predict(&x_all_dm).map_err(|e| SerrfError::ModelFailed {
+            compound_id: String::new(),
+            reason: e.to_string(),
+        })
     }
 }
 
@@ -380,6 +405,14 @@ pub(crate) fn normalize_inner<R: Regressor>(
     })
 }
 
+fn to_dense_matrix(arr: &Array2<f64>) -> smartcore::linalg::basic::matrix::DenseMatrix<f64> {
+    use smartcore::linalg::basic::matrix::DenseMatrix;
+    let rows: Vec<Vec<f64>> = arr.rows().into_iter()
+        .map(|row| row.to_vec())
+        .collect();
+    DenseMatrix::from_2d_vec(&rows)
+}
+
 #[cfg(test)]
 pub(crate) mod test_regressors {
     use super::*;
@@ -604,5 +637,21 @@ mod tests {
                 if a.is_nan() { assert!(b.is_nan()); } else { assert_eq!(a, b); }
             }
         }
+    }
+
+    #[test]
+    fn smartcore_regressor_runs_on_tiny_fixture() {
+        let input = fixture_input("tiny");
+        let config = SerrfConfig {
+            n_trees: 10, // fast for tests
+            min_qc_train_samples: 2,
+            min_qc_validate_samples: 1,
+            qc_validation_fraction: 0.0,
+            ..SerrfConfig::default()
+        };
+        // This calls the real SmartcoreRegressor through the public API
+        let out = normalize(&input, &config).unwrap();
+        assert_eq!(out.intensities.data.shape(), input.intensities.data.shape());
+        assert!(out.report.compounds_normalized > 0);
     }
 }
