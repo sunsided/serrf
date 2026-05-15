@@ -754,7 +754,6 @@ name = "serrf-core"
 version = "0.1.0"
 dependencies = [
  "csv",
- "indicatif",
  "ndarray",
  "rand 0.9.4",
  "rayon",

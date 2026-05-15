@@ -4,7 +4,7 @@ pub mod io;
 pub mod metrics;
 pub mod model;
 
-pub use algorithm::{normalize, normalize_with_progress};
+pub use algorithm::{normalize, normalize_with_callback};
 pub use error::SerrfError;
 pub use io::{load_input, write_intensities};
 pub use metrics::{improvement_ratio, median, rsd};

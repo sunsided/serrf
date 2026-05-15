@@ -66,13 +66,17 @@ pub fn normalize(input: &SerrfInput, config: &SerrfConfig) -> Result<SerrfOutput
     normalize_inner(input, config, &SmartcoreRegressor, None)
 }
 
-/// Like `normalize`, but increments `pb` once per completed compound.
-pub fn normalize_with_progress(
+/// Like `normalize`, but calls `on_compound` once each time a compound finishes.
+/// Use this to drive a progress bar or any other progress indicator.
+pub fn normalize_with_callback<F>(
     input: &SerrfInput,
     config: &SerrfConfig,
-    pb: indicatif::ProgressBar,
-) -> Result<SerrfOutput, SerrfError> {
-    normalize_inner(input, config, &SmartcoreRegressor, Some(pb))
+    on_compound: F,
+) -> Result<SerrfOutput, SerrfError>
+where
+    F: Fn() + Send + Sync,
+{
+    normalize_inner(input, config, &SmartcoreRegressor, Some(&on_compound))
 }
 
 fn split_qc_indices(all_qc: &[usize], config: &SerrfConfig) -> (Vec<usize>, Vec<usize>, bool) {
@@ -188,7 +192,7 @@ pub(crate) fn normalize_inner<R: Regressor>(
     input: &SerrfInput,
     config: &SerrfConfig,
     regressor: &R,
-    pb: Option<indicatif::ProgressBar>,
+    on_compound: Option<&(dyn Fn() + Send + Sync)>,
 ) -> Result<SerrfOutput, SerrfError> {
     use crate::metrics::{improvement_ratio, median};
     use crate::model::{CompoundReport, SerrfReport, SerrfWarning};
@@ -269,8 +273,8 @@ pub(crate) fn normalize_inner<R: Regressor>(
                 &all_sample_indices,
                 &correlated_eligible,
             );
-            if let Some(pb) = &pb {
-                pb.inc(1);
+            if let Some(cb) = on_compound {
+                cb();
             }
             result
         })
