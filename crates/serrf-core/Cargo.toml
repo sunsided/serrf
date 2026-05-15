@@ -2,6 +2,12 @@
 name = "serrf-core"
 version = "0.1.0"
 edition = "2021"
+description = "Systematic Error Removal using Random Forests (SERRF) normalization for metabolomics data"
+license = "MIT"
+repository = "https://github.com/mmayer/serrf"
+keywords = ["metabolomics", "normalization", "random-forest", "serrf", "bioinformatics"]
+categories = ["science", "algorithms"]
+rust-version = "1.78"
 
 [dependencies]
 smartcore = "0.3"

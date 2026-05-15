@@ -61,13 +61,32 @@ impl Regressor for SmartcoreRegressor {
     }
 }
 
-/// Public entry point. Uses SmartcoreRegressor.
+/// Normalize an intensity matrix using Systematic Error Removal using Random Forests (SERRF).
+///
+/// Trains one random forest per compound on QC samples to model measurement drift,
+/// then applies a multiplicative (or log-space) correction to all samples.
+/// Returns normalized intensities and a per-compound report with quality metrics.
+///
+/// Use [`normalize_with_callback`] to receive progress notifications per compound.
 pub fn normalize(input: &SerrfInput, config: &SerrfConfig) -> Result<SerrfOutput, SerrfError> {
     normalize_inner(input, config, &SmartcoreRegressor, None)
 }
 
-/// Like `normalize`, but calls `on_compound` once each time a compound finishes.
-/// Use this to drive a progress bar or any other progress indicator.
+/// Like [`normalize`], but invokes `on_compound` once after each compound is processed.
+///
+/// Use this to drive a progress bar or any other indicator. The callback is called
+/// from a Rayon worker thread, so it must be `Send + Sync`. Typical usage:
+///
+/// ```no_run
+/// # use serrf_core::{SerrfInput, SerrfConfig, normalize_with_callback};
+/// # let input: SerrfInput = todo!();
+/// # let config = SerrfConfig::default();
+/// let mut count = std::sync::atomic::AtomicUsize::new(0);
+/// let output = normalize_with_callback(&input, &config, || {
+///     count.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+/// })?;
+/// # Ok::<_, serrf_core::SerrfError>(())
+/// ```
 pub fn normalize_with_callback<F>(
     input: &SerrfInput,
     config: &SerrfConfig,

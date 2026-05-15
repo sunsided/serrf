@@ -6,6 +6,10 @@ use std::io::{Read, Write};
 use crate::error::SerrfError;
 use crate::model::{IntensityMatrix, SampleMeta, SampleType, SerrfInput};
 
+/// Parse an intensity CSV into an [`IntensityMatrix`].
+///
+/// The first column must be compound identifiers; remaining columns are samples.
+/// Empty cells are stored as `NaN`. Duplicate sample or compound IDs are errors.
 pub fn parse_intensities(reader: impl Read) -> Result<IntensityMatrix, SerrfError> {
     let mut rdr = csv::Reader::from_reader(reader);
     let headers = rdr.headers()?.clone();
@@ -67,6 +71,10 @@ pub fn parse_intensities(reader: impl Read) -> Result<IntensityMatrix, SerrfErro
     })
 }
 
+/// Parse a metadata CSV into a list of [`SampleMeta`] entries.
+///
+/// Required columns: `sample_id`, `sample_type` (`qc`, `sample`, or `validate`),
+/// `batch`, `injection_order`. Duplicate sample IDs are errors.
 pub fn parse_metadata(reader: impl Read) -> Result<Vec<SampleMeta>, SerrfError> {
     let mut rdr = csv::Reader::from_reader(reader);
     let mut out = Vec::new();
@@ -99,6 +107,11 @@ pub fn parse_metadata(reader: impl Read) -> Result<Vec<SampleMeta>, SerrfError> 
     Ok(out)
 }
 
+/// Load and join an intensity CSV and a metadata CSV into a [`SerrfInput`].
+///
+/// Calls [`parse_intensities`] and [`parse_metadata`] internally, then verifies that every
+/// sample in the intensity matrix has a metadata row and vice versa. The returned
+/// `SerrfInput` orders metadata to match the column order of the intensity matrix.
 pub fn load_input(
     intensities_reader: impl Read,
     metadata_reader: impl Read,
@@ -141,6 +154,10 @@ pub fn load_input(
     })
 }
 
+/// Write an [`IntensityMatrix`] as a CSV.
+///
+/// The first column is the compound identifier; remaining columns are samples in
+/// the same order as `intensities.sample_ids`. `NaN` values are written as empty cells.
 pub fn write_intensities(
     intensities: &IntensityMatrix,
     writer: impl Write,

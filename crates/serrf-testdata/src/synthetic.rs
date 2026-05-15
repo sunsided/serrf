@@ -1,7 +1,7 @@
 use ndarray::Array2;
 use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
-use serrf_core::model::{IntensityMatrix, SampleMeta, SampleType, SerrfInput};
+use serrf_core::{IntensityMatrix, SampleMeta, SampleType, SerrfInput};
 
 /// Configuration for synthetic dataset generation.
 pub struct SyntheticConfig {
@@ -122,6 +122,7 @@ pub fn generate_dataset(cfg: &SyntheticConfig) -> SerrfInput {
             let bio = match sample_types[j] {
                 SampleType::Qc | SampleType::Validate => 1.0,
                 SampleType::Sample => bio_effects[i],
+                _ => 1.0,
             };
             let batch = batch_effects[i][batch_idx.min(cfg.n_batches - 1)];
             let noise = 1.0 + rng.random_range(-cfg.noise_std..cfg.noise_std);
