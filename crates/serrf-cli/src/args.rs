@@ -71,4 +71,8 @@ pub struct NormalizeArgs {
     /// Include other compound intensities as predictors (slower, opt-in)
     #[arg(long, default_value = "false")]
     pub use_correlated_compounds: bool,
+
+    /// Train RF on log-transformed intensities (recommended for log-normal data)
+    #[arg(long, default_value = "false")]
+    pub log_space: bool,
 }

@@ -108,6 +108,7 @@ All flags:
 | `--min-qc-non-missing-fraction` | 0.6 | Minimum fraction of non-missing QC values required per compound |
 | `--epsilon` | 1e-12 | Near-zero threshold |
 | `--use-correlated-compounds` | false | Include other compound intensities as predictors |
+| `--log-space` | false | Train RF on log-transformed intensities (recommended for log-normal data) |
 | `--quiet` | false | Suppress stderr summary |
 | `-v` / `-vv` | | Verbose / debug logging |
 
@@ -161,7 +162,6 @@ Skipped compounds have their raw values copied unchanged to the output.
 
 ## Future work
 
-- Log-space normalization (`--log-space`)
 - One-hot batch encoding
 - Python bindings via pyo3 (`serrf-py`)
 - PCA report output

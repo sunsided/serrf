@@ -15,6 +15,7 @@ pub fn run(args: &NormalizeArgs, quiet: bool) -> Result<()> {
         use_correlated_compounds: args.use_correlated_compounds,
         min_qc_non_missing_fraction: args.min_qc_non_missing_fraction,
         epsilon: args.epsilon,
+        log_space: args.log_space,
         ..SerrfConfig::default()
     };
 

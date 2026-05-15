@@ -299,7 +299,7 @@ pub(crate) fn normalize_inner<R: Regressor>(
         let valid_qc_pairs: Vec<(usize, f64)> = qc_train_indices
             .iter()
             .map(|&j| (j, input.intensities.data[[i, j]]))
-            .filter(|(_, v)| v.is_finite())
+            .filter(|(_, v)| v.is_finite() && (!config.log_space || *v > 0.0))
             .collect();
         let valid_qc_count = valid_qc_pairs.len();
 
@@ -340,21 +340,24 @@ pub(crate) fn normalize_inner<R: Regressor>(
             .collect();
 
         let valid_qc_indices: Vec<usize> = valid_qc_pairs.iter().map(|(j, _)| *j).collect();
-        let y_train: Vec<f64> = valid_qc_pairs.iter().map(|(_, v)| *v).collect();
+        let y_train: Vec<f64> = valid_qc_pairs
+            .iter()
+            .map(|(_, v)| if config.log_space { v.ln() } else { *v })
+            .collect();
 
         let x_qc_raw = build_feature_matrix(
             &valid_qc_indices,
-            &inj_norm,
-            &batch_idx,
+            inj_norm,
+            batch_idx,
             &correlated_for_i,
             &input.intensities,
         );
         let (x_qc, medians) = impute_with_medians(&x_qc_raw, config.epsilon);
 
         let x_all_raw = build_feature_matrix(
-            &all_sample_indices,
-            &inj_norm,
-            &batch_idx,
+            all_sample_indices,
+            inj_norm,
+            batch_idx,
             &correlated_for_i,
             &input.intensities,
         );
@@ -386,7 +389,7 @@ pub(crate) fn normalize_inner<R: Regressor>(
             .filter(|v| v.is_finite())
             .collect();
         let anchor = match mean_finite(&qc_preds) {
-            Some(a) if a.abs() >= config.epsilon => a,
+            Some(a) if config.log_space || a.abs() >= config.epsilon => a,
             _ => {
                 return CompoundResult {
                     report: CompoundReport {
@@ -415,7 +418,21 @@ pub(crate) fn normalize_inner<R: Regressor>(
                 continue;
             }
             let pred = y_hat_all[s];
-            if !pred.is_finite() || pred.abs() < config.epsilon {
+            if !pred.is_finite() {
+                row[s] = f64::NAN;
+                invalid_prediction_count += 1;
+                compound_warnings.push(SerrfWarning::InvalidPrediction {
+                    compound_id: compound_id.to_string(),
+                    sample_id: input.intensities.sample_ids[s].clone(),
+                });
+            } else if config.log_space {
+                // pred is in log space; correction: raw * exp(anchor - pred)
+                if raw <= 0.0 {
+                    row[s] = f64::NAN;
+                } else {
+                    row[s] = raw * (anchor - pred).exp();
+                }
+            } else if pred.abs() < config.epsilon {
                 row[s] = f64::NAN;
                 invalid_prediction_count += 1;
                 compound_warnings.push(SerrfWarning::InvalidPrediction {

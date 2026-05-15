@@ -59,6 +59,8 @@ pub struct SerrfConfig {
     pub min_qc_validate_samples: usize,
     /// Values below this are treated as zero.
     pub epsilon: f64,
+    /// If true, train RF on log-transformed intensities and back-transform predictions.
+    pub log_space: bool,
 }
 
 impl Default for SerrfConfig {
@@ -74,6 +76,7 @@ impl Default for SerrfConfig {
             min_qc_train_samples: 5,
             min_qc_validate_samples: 3,
             epsilon: 1e-12,
+            log_space: false,
         }
     }
 }
