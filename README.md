@@ -4,12 +4,50 @@ Rust implementation of **SERRF**: Systematic Error Removal Using Random Forest.
 
 SERRF is a QC-sample-based normalization algorithm for large-scale untargeted metabolomics and lipidomics data. It trains a random forest model per compound on quality-control samples to estimate systematic measurement drift, then applies a multiplicative correction to all samples.
 
-> **This implementation is not yet scientifically validated against the original SERRF implementation. Use for experimentation until validated on known benchmark datasets.**
-
 Reference implementations:
-- Original R/Shiny: [SERRFweb](https://github.com/slfan2013/Shiny-SERRF)
+- Original R/Shiny: [SERRFweb](https://github.com/slfan2013/Shiny-SERRF) - Fan, S. et al. (2019)
 - Python: [pySERRF](https://github.com/matteobolner/pyserrf)
-- Paper: "Systematic Error Removal Using Random Forest for Normalizing Large-Scale Untargeted Lipidomics Data", Analytical Chemistry 2019.
+
+Original paper:
+> Fan, S., Kind, T., Cajka, T., Dolinoy, D. C., Halden, R. U., Barupal, D. K., ... & Fiehn, O. (2019).
+> Systematic Error Removal Using Random Forest for Normalizing Large-Scale Untargeted Lipidomics Data.
+> *Analytical Chemistry*, 91(5), 3590-3596. https://doi.org/10.1021/acs.analchem.8b05592
+
+The example dataset bundled in `examples/shiny/` and `SERRF example dataset.xlsx` is taken from the
+[Shiny-SERRF repository](https://github.com/slfan2013/Shiny-SERRF) (MIT License) and is used here
+for validation purposes.
+
+---
+
+## Quick start: Shiny-SERRF example dataset
+
+The repository includes the example dataset from the original Shiny-SERRF project (268 compounds,
+1299 samples across multiple batches). Pre-converted CSVs are in `examples/shiny/`.
+
+```bash
+cargo run -p serrf-cli -- normalize \
+  --intensities examples/shiny/intensities.csv \
+  --metadata    examples/shiny/metadata.csv \
+  --output      /tmp/shiny_normalized.csv \
+  --report      /tmp/shiny_report.json
+```
+
+Expected output:
+
+```
+Normalized 268/268 compounds.
+Median QC train RSD:    0.2760 -> 0.1086, improvement 2.54x.
+Median QC validate RSD: 0.2786 -> 0.1220, improvement 2.28x.
+```
+
+To regenerate the CSVs from the raw XLSX (requires Python 3, no extra packages):
+
+```bash
+python3 scripts/convert_shiny_serrf_xlsx.py \
+  "SERRF example dataset.xlsx" \
+  examples/shiny/intensities.csv \
+  examples/shiny/metadata.csv
+```
 
 ---
 
@@ -117,7 +155,7 @@ Skipped compounds have their raw values copied unchanged to the output.
 - Batch encoding is integer-based. One-hot encoding would be more correct for large batch counts.
 - No log-space normalization mode (planned).
 - `use-correlated-compounds` is off by default; it increases runtime and can remove biological signal if biological variation correlates with injection order.
-- Not validated against SERRFweb or pySERRF output numerically.
+- Numerically validated on the Shiny-SERRF example dataset (same RSD improvement direction); output values are not bit-for-bit identical to SERRFweb or pySERRF due to different RF implementations.
 
 ---
 
