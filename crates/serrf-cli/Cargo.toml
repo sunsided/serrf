@@ -24,7 +24,6 @@ indicatif.workspace = true
 
 [dev-dependencies]
 serrf.workspace = true
-serrf-testdata.workspace = true
 assert_cmd.workspace = true
 predicates.workspace = true
 serde_json.workspace = true

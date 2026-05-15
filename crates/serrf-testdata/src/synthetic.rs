@@ -5,15 +5,27 @@ use serrf::{IntensityMatrix, SampleMeta, SampleType, SerrfInput};
 
 /// Configuration for synthetic dataset generation.
 pub struct SyntheticConfig {
+    /// Number of compounds (rows) in the intensity matrix.
     pub n_compounds: usize,
+    /// Number of QC samples interleaved throughout the run.
     pub n_qc: usize,
+    /// Number of held-out validate samples.
     pub n_validate: usize,
+    /// Number of biological study samples.
     pub n_samples: usize,
+    /// Number of batches. Samples are divided evenly across batches by injection order.
     pub n_batches: usize,
+    /// Maximum fractional batch offset applied per compound. A value of `0.3` means
+    /// batch effects can shift intensity up or down by up to 30%.
     pub batch_offset_magnitude: f64,
+    /// Maximum fractional drift applied linearly across the injection sequence.
+    /// A value of `0.2` means intensity can increase by up to 20% from first to last injection.
     pub injection_drift_magnitude: f64,
+    /// Standard deviation of multiplicative noise applied to each measurement.
     pub noise_std: f64,
+    /// Standard deviation of per-compound biological group effects applied to study samples.
     pub biological_signal_std: f64,
+    /// RNG seed for reproducible dataset generation.
     pub seed: u64,
 }
 
