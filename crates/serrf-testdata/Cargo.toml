@@ -1,0 +1,9 @@
+[package]
+name = "serrf-testdata"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+serrf-core = { path = "../serrf-core" }
+ndarray = "0.16"
+rand = "0.9"
