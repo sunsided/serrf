@@ -82,10 +82,12 @@ Owns: synthetic data generation, reusable test fixtures, optional real-dataset c
 ### Dependency graph
 
 ```
-serrf-cli -> serrf-core, serrf-testdata
+serrf-cli -> serrf-core
 serrf-testdata -> serrf-core
-serrf-core -> smartcore, ndarray, csv, thiserror, serde, serde_json
+serrf-core -> smartcore, ndarray, csv, thiserror, serde
 ```
+
+`serrf-testdata` is a dev/test dependency only. Production CLI builds do not pull in fixture generation.
 
 ---
 
@@ -214,7 +216,9 @@ Future (not milestone 1): `pub log_space: bool`
 
 ## 5. QC train/validation split
 
-If explicit `validate` samples exist, use them as validation. No split of QC needed.
+**Input validation (before any algorithm):** if `n_qc < min_qc_train_samples`, return a hard validation error. Too few QC samples to train any compound.
+
+If explicit `validate` samples exist, use them as validation. All QC samples remain training QC. The split guard below does not apply.
 
 If no `validate` samples exist and `qc_validation_fraction > 0`:
 
@@ -223,7 +227,7 @@ If no `validate` samples exist and `qc_validation_fraction > 0`:
 
 The split is computed once globally before the per-compound normalization loop. All compounds use the same QC train/validate partition.
 
-Guard: if `n_qc < min_qc_train_samples + min_qc_validate_samples`:
+Guard (applies only to synthetic splits): if `n_qc < min_qc_train_samples + min_qc_validate_samples`:
 
 - use all QC for training
 - set `validation_split_skipped = true` in report
@@ -254,9 +258,9 @@ pub(crate) trait Regressor {
 }
 ```
 
-Production: `SmartcoreRegressor` wrapping `smartcore::ensemble::random_forest_regressor::RandomForestRegressor`.
+Production: `SmartcoreRegressor` wrapping `smartcore::ensemble::random_forest_regressor::RandomForestRegressor`. All conversion between `ndarray::Array2<f64>` and smartcore's `DenseMatrix` stays inside `SmartcoreRegressor::fit` and `SmartcoreRegressor::predict`. Smartcore types do not leak into the trait or caller code.
 
-Test fakes: `ConstantRegressor(value)`, `NanRegressor`, `FailingRegressor`.
+Test fakes: `ConstantRegressor(value)`, `NanRegressor`, `SelectiveNanRegressor`, `FailingRegressor`.
 
 ### Feature construction
 
@@ -294,7 +298,8 @@ For each compound i (0..n_compounds):
 1.  Select QC training sample indices.
 2.  Collect target values: intensity[i, qc_train].
 3.  Drop NaN targets. Count valid_qc_train_values.
-4.  If valid_qc_train_values < min_qc_non_missing_fraction * n_qc_train:
+4.  Compute required_valid_qc = ceil(min_qc_non_missing_fraction * n_qc_train as f64) as usize.
+    If valid_qc_train_values < required_valid_qc:
         copy raw compound unchanged
         mark skipped: SkipReason::InsufficientQc
         continue
@@ -314,7 +319,7 @@ For each compound i (0..n_compounds):
 12. If anchor is non-finite or abs(anchor) < epsilon:
         copy raw compound unchanged
         mark skipped: SkipReason::InvalidAnchor
-        emit SerrfWarning::ZeroAnchor
+        emit SerrfWarning::InvalidAnchor
         continue
 
 13. For each sample s:
@@ -346,6 +351,8 @@ Rationale: multiplicative correction. RF predicts expected technical intensity a
 ```
 rsd(values) = sample_stddev(finite_values) / abs(mean(finite_values))
 ```
+
+`sample_stddev` uses `n - 1` (Bessel's correction). For `n = 2` this matters.
 
 Return `None` when:
 
@@ -420,7 +427,7 @@ pub enum SerrfWarning {
     CompoundSkipped { compound_id: String, reason: SkipReason },
     InvalidPrediction { compound_id: String, sample_id: String },
     ValidationSplitSkipped { n_qc: usize },
-    ZeroAnchor { compound_id: String },
+    InvalidAnchor { compound_id: String },  // non-finite or abs < epsilon
 }
 ```
 
@@ -471,6 +478,7 @@ Normalized CSV:
 - same compound row order
 - same sample column order
 - NaN written as empty cell (not the string "NaN")
+- finite `f64` values use Rust default `Display` formatting; stable decimal formatting can be added later if golden CSV tests require it
 
 Report JSON: pretty-printed `SerrfReport`.
 
@@ -548,8 +556,9 @@ invalid numeric cell -> error
 compound with too few non-missing QC values -> skipped, SkipReason::InsufficientQc
 raw NaN preserved in output
 invalid anchor (ConstantRegressor(0.0)) -> skipped, SkipReason::InvalidAnchor
-NaN prediction (NanRegressor) -> NaN output + warning, not panic
-split guard fires when too few QC samples
+NanRegressor returning all NaN -> anchor invalid -> skipped, SkipReason::InvalidAnchor
+SelectiveNanRegressor returning NaN for one non-QC sample -> NaN in output + InvalidPrediction warning, not panic
+split guard fires when too few QC samples -> validation_split_skipped = true
 validation split works when enough QC samples exist
 correlated feature order is deterministic (ascending compound index)
 ```
@@ -624,8 +633,10 @@ ndarray = "..."
 csv = "..."
 thiserror = "..."
 serde = { version = "...", features = ["derive"] }
-serde_json = "..."
 rand = "..."
+
+[dev-dependencies]
+serde_json = "..."   # only needed if core tests use JSON fixtures
 ```
 
 ### serrf-testdata
@@ -642,12 +653,15 @@ ndarray = "..."
 ```toml
 [dependencies]
 serrf-core = { path = "../serrf-core" }
-serrf-testdata = { path = "../serrf-testdata" }
 clap = { version = "...", features = ["derive"] }
 tracing = "..."
 tracing-subscriber = "..."
 serde_json = "..."
 anyhow = "..."
+
+[dev-dependencies]
+serrf-testdata = { path = "../serrf-testdata" }
+assert_cmd = "..."
 ```
 
 ---
