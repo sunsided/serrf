@@ -1,0 +1,7 @@
+sample_id,sample_type,batch,injection_order
+qc_001,qc,A,1
+qc_002,qc,A,3
+qc_003,qc,A,5
+sample_001,sample,A,2
+sample_002,sample,A,4
+validate_001,validate,A,6
