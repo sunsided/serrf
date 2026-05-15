@@ -1,4 +1,4 @@
-/// Errors that can be produced by serrf-core operations.
+/// Errors that can be produced by serrf operations.
 #[derive(thiserror::Error, Debug)]
 pub enum SerrfError {
     /// An underlying I/O error occurred while reading or writing files.

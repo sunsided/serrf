@@ -7,7 +7,7 @@ fn core_fixture(parts: &[&str]) -> std::path::PathBuf {
         .unwrap() // crates/
         .parent()
         .unwrap() // workspace root
-        .join("crates/serrf-core/tests/fixtures");
+        .join("crates/serrf/tests/fixtures");
     for part in parts {
         p = p.join(part);
     }
@@ -119,7 +119,7 @@ fn report_json_parses_as_serrf_report() {
         .success();
 
     let content = std::fs::read_to_string(&out_json).unwrap();
-    let report: serrf_core::SerrfReport =
+    let report: serrf::SerrfReport =
         serde_json::from_str(&content).expect("report.json did not parse as SerrfReport");
     assert!(report.compounds_total > 0);
     assert!(report.samples_total > 0);

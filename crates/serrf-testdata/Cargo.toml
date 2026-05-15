@@ -5,6 +5,6 @@ edition = "2021"
 publish = false
 
 [dependencies]
-serrf-core = { path = "../serrf-core" }
+serrf = { path = "../serrf" }
 ndarray = "0.16"
 rand = "0.9"

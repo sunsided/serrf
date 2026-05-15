@@ -734,23 +734,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "serrf-cli"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "assert_cmd",
- "clap",
- "indicatif",
- "predicates",
- "serde_json",
- "serrf-core",
- "serrf-testdata",
- "tracing",
- "tracing-subscriber",
-]
-
-[[package]]
-name = "serrf-core"
+name = "serrf"
 version = "0.1.0"
 dependencies = [
  "csv",
@@ -764,12 +748,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "serrf-cli"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "assert_cmd",
+ "clap",
+ "indicatif",
+ "predicates",
+ "serde_json",
+ "serrf",
+ "serrf-testdata",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
 name = "serrf-testdata"
 version = "0.1.0"
 dependencies = [
  "ndarray",
  "rand 0.9.4",
- "serrf-core",
+ "serrf",
 ]
 
 [[package]]

@@ -1,4 +1,4 @@
-use serrf_core::{normalize, SerrfConfig};
+use serrf::{normalize, SerrfConfig};
 use serrf_testdata::{generate_dataset, SyntheticConfig};
 
 fn default_synthetic_config() -> SyntheticConfig {

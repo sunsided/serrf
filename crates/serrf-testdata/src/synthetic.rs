@@ -1,7 +1,7 @@
 use ndarray::Array2;
 use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
-use serrf_core::{IntensityMatrix, SampleMeta, SampleType, SerrfInput};
+use serrf::{IntensityMatrix, SampleMeta, SampleType, SerrfInput};
 
 /// Configuration for synthetic dataset generation.
 pub struct SyntheticConfig {

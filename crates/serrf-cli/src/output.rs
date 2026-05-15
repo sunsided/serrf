@@ -1,4 +1,4 @@
-use serrf_core::SerrfReport;
+use serrf::SerrfReport;
 
 pub fn print_summary(report: &SerrfReport) {
     eprintln!(

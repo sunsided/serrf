@@ -1,5 +1,5 @@
 [package]
-name = "serrf-core"
+name = "serrf"
 version = "0.1.0"
 edition = "2021"
 description = "Systematic Error Removal using Random Forests (SERRF) normalization for metabolomics data"

@@ -2,7 +2,7 @@ use crate::args::NormalizeArgs;
 use crate::output::print_summary;
 use anyhow::{Context, Result};
 use indicatif::{ProgressBar, ProgressStyle};
-use serrf_core::{load_input, normalize, normalize_with_callback, write_intensities, SerrfConfig};
+use serrf::{load_input, normalize, normalize_with_callback, write_intensities, SerrfConfig};
 use std::fs::File;
 
 pub fn run(args: &NormalizeArgs, quiet: bool) -> Result<()> {

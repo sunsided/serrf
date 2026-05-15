@@ -1,6 +1,6 @@
 [workspace]
 members = [
-    "crates/serrf-core",
+    "crates/serrf",
     "crates/serrf-testdata",
     "crates/serrf-cli",
 ]

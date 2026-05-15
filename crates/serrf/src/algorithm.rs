@@ -78,14 +78,14 @@ pub fn normalize(input: &SerrfInput, config: &SerrfConfig) -> Result<SerrfOutput
 /// from a Rayon worker thread, so it must be `Send + Sync`. Typical usage:
 ///
 /// ```no_run
-/// # use serrf_core::{SerrfInput, SerrfConfig, normalize_with_callback};
+/// # use serrf::{SerrfInput, SerrfConfig, normalize_with_callback};
 /// # let input: SerrfInput = todo!();
 /// # let config = SerrfConfig::default();
 /// let mut count = std::sync::atomic::AtomicUsize::new(0);
 /// let output = normalize_with_callback(&input, &config, || {
 ///     count.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
 /// })?;
-/// # Ok::<_, serrf_core::SerrfError>(())
+/// # Ok::<_, serrf::SerrfError>(())
 /// ```
 pub fn normalize_with_callback<F>(
     input: &SerrfInput,
