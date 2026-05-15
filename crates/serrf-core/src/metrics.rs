@@ -23,7 +23,7 @@ pub fn median(values: &[f64]) -> Option<f64> {
     }
     finite.sort_by(|a, b| a.partial_cmp(b).unwrap());
     let n = finite.len();
-    if n % 2 == 0 {
+    if n.is_multiple_of(2) {
         Some((finite[n / 2 - 1] + finite[n / 2]) / 2.0)
     } else {
         Some(finite[n / 2])
