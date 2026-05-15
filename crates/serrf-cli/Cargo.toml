@@ -2,7 +2,11 @@
 name = "serrf-cli"
 version = "0.1.0"
 edition.workspace = true
-
+description = "Command-line interface for SERRF metabolomics normalization"
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+rust-version.workspace = true
 readme = "../../README.md"
 
 [[bin]]
