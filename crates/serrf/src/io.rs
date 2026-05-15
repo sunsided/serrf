@@ -1,3 +1,9 @@
+//! CSV parsing and writing for intensity matrices and sample metadata.
+//!
+//! [`load_input`] is the primary entry point: it calls [`parse_intensities`] and
+//! [`parse_metadata`] then validates and aligns the two results into a [`SerrfInput`].
+//! [`write_intensities`] serializes an [`IntensityMatrix`] back to CSV.
+
 use ndarray::Array2;
 use serde::Deserialize;
 use std::collections::{HashMap, HashSet};

@@ -1,3 +1,8 @@
+//! Statistical helpers used by the normalization pipeline and exposed as public utilities.
+//!
+//! All functions ignore non-finite values (`NaN`, `±inf`) so callers do not need to
+//! pre-filter missing data.
+
 /// RSD = sample_stddev(finite values) / abs(mean(finite values)).
 /// Uses n-1 (Bessel's correction).
 /// Returns None when fewer than 2 finite values, mean is non-finite, or abs(mean) < epsilon.

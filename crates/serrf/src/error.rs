@@ -1,3 +1,5 @@
+//! Error type returned by all fallible public functions.
+
 /// Errors that can be produced by serrf operations.
 #[derive(thiserror::Error, Debug)]
 pub enum SerrfError {

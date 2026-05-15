@@ -1,3 +1,5 @@
+//! Core data types for SERRF input, output, configuration, and reporting.
+
 use ndarray::Array2;
 use serde::{Deserialize, Serialize};
 

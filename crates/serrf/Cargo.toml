@@ -6,6 +6,7 @@ description = "Systematic Error Removal using Random Forests (SERRF) normalizati
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
+readme = "../../README.md"
 keywords = ["metabolomics", "normalization", "random-forest", "serrf", "bioinformatics"]
 categories = ["science", "algorithms"]
 rust-version.workspace = true

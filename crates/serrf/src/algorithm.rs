@@ -1,3 +1,9 @@
+//! Per-compound random-forest normalization.
+//!
+//! Public entry points are [`normalize`] and [`normalize_with_callback`].
+//! Both delegate to [`normalize_inner`], which is `pub(crate)` so tests can
+//! inject a fake [`Regressor`] without touching the real random forest.
+
 use crate::error::SerrfError;
 use crate::model::{IntensityMatrix, SampleMeta, SampleType, SerrfConfig, SerrfInput, SerrfOutput};
 use ndarray::Array2;
