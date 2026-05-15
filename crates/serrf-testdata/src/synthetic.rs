@@ -52,12 +52,18 @@ pub fn generate_dataset(cfg: &SyntheticConfig) -> SerrfInput {
     let mut injection_orders = Vec::with_capacity(total);
 
     let qc_interval = total / cfg.n_qc.max(1);
+    // Validate samples are distributed at a fixed offset within each QC interval
+    // so they span the full injection range rather than clustering at the end.
+    let validate_interval = if cfg.n_validate > 0 { total / cfg.n_validate } else { usize::MAX };
+    let validate_offset = validate_interval / 2;
     let mut qc_placed = 0usize;
     let mut validate_placed = 0usize;
 
     for pos in 0..total {
         let is_qc = qc_placed < cfg.n_qc && (pos % qc_interval == 0 || pos + (cfg.n_qc - qc_placed) >= total - pos);
-        let is_validate = !is_qc && validate_placed < cfg.n_validate && pos >= total - cfg.n_validate - (cfg.n_qc - qc_placed).max(0);
+        let is_validate = !is_qc
+            && validate_placed < cfg.n_validate
+            && (pos + validate_interval - validate_offset) % validate_interval == 0;
 
         let (stype, prefix) = if is_qc {
             qc_placed += 1;

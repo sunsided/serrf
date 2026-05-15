@@ -1,0 +1,9 @@
+{
+  "n_compounds": 50,
+  "n_samples_total": 120,
+  "median_qc_train_rsd_before_min": 0.05,
+  "median_qc_train_rsd_before_max": 0.5,
+  "median_qc_train_rsd_after_max": 0.15,
+  "qc_train_rsd_improvement_ratio_min": 1.2,
+  "qc_validate_rsd_improvement_ratio_min": 1.1
+}
