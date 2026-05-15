@@ -16,6 +16,8 @@ serde_json = "1"
 anyhow = "1"
 
 [dev-dependencies]
+serrf-core = { path = "../serrf-core" }
 serrf-testdata = { path = "../serrf-testdata" }
 assert_cmd = "2"
 predicates = "3"
+serde_json = "1"
