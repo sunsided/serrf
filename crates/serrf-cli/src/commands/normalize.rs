@@ -1,7 +1,8 @@
 use crate::args::NormalizeArgs;
 use crate::output::print_summary;
 use anyhow::{Context, Result};
-use serrf_core::{load_input, normalize, write_intensities, SerrfConfig};
+use indicatif::{ProgressBar, ProgressStyle};
+use serrf_core::{load_input, normalize, normalize_with_progress, write_intensities, SerrfConfig};
 use std::fs::File;
 
 pub fn run(args: &NormalizeArgs, quiet: bool) -> Result<()> {
@@ -24,7 +25,23 @@ pub fn run(args: &NormalizeArgs, quiet: bool) -> Result<()> {
 
     let input = load_input(int_file, meta_file).with_context(|| "parsing input files")?;
 
-    let output = normalize(&input, &config).with_context(|| "running SERRF normalization")?;
+    let output = if quiet {
+        normalize(&input, &config).with_context(|| "running SERRF normalization")?
+    } else {
+        let n = input.intensities.compound_ids.len() as u64;
+        let pb = ProgressBar::new(n);
+        pb.set_style(
+            ProgressStyle::with_template(
+                "{spinner:.green} [{elapsed_precise}] [{bar:40.cyan/blue}] {pos}/{len} compounds",
+            )
+            .unwrap()
+            .progress_chars("=>-"),
+        );
+        let out = normalize_with_progress(&input, &config, pb.clone())
+            .with_context(|| "running SERRF normalization")?;
+        pb.finish_and_clear();
+        out
+    };
 
     if output.report.compounds_normalized == 0 {
         anyhow::bail!("no compounds were normalized — check input data and QC sample count");

@@ -63,7 +63,16 @@ impl Regressor for SmartcoreRegressor {
 
 /// Public entry point. Uses SmartcoreRegressor.
 pub fn normalize(input: &SerrfInput, config: &SerrfConfig) -> Result<SerrfOutput, SerrfError> {
-    normalize_inner(input, config, &SmartcoreRegressor)
+    normalize_inner(input, config, &SmartcoreRegressor, None)
+}
+
+/// Like `normalize`, but increments `pb` once per completed compound.
+pub fn normalize_with_progress(
+    input: &SerrfInput,
+    config: &SerrfConfig,
+    pb: indicatif::ProgressBar,
+) -> Result<SerrfOutput, SerrfError> {
+    normalize_inner(input, config, &SmartcoreRegressor, Some(pb))
 }
 
 fn split_qc_indices(all_qc: &[usize], config: &SerrfConfig) -> (Vec<usize>, Vec<usize>, bool) {
@@ -179,9 +188,10 @@ pub(crate) fn normalize_inner<R: Regressor>(
     input: &SerrfInput,
     config: &SerrfConfig,
     regressor: &R,
+    pb: Option<indicatif::ProgressBar>,
 ) -> Result<SerrfOutput, SerrfError> {
-    use crate::metrics::{improvement_ratio, median, rsd};
-    use crate::model::{CompoundReport, SerrfReport, SerrfWarning, SkipReason};
+    use crate::metrics::{improvement_ratio, median};
+    use crate::model::{CompoundReport, SerrfReport, SerrfWarning};
     use rayon::prelude::*;
 
     let n_compounds = input.intensities.compound_ids.len();
@@ -246,7 +256,45 @@ pub(crate) fn normalize_inner<R: Regressor>(
         .par_iter()
         .enumerate()
         .map(|(i, compound_id)| {
-            let seed = config.random_seed.wrapping_add(i as u64);
+            let result = normalize_compound(
+                i,
+                compound_id,
+                input,
+                config,
+                regressor,
+                &qc_train_indices,
+                &qc_validate_indices,
+                &inj_norm,
+                &batch_idx,
+                &all_sample_indices,
+                &correlated_eligible,
+            );
+            if let Some(pb) = &pb {
+                pb.inc(1);
+            }
+            result
+        })
+        .collect();
+
+    // placeholder so the old closure body compiles as a named function below
+    #[allow(clippy::too_many_arguments)]
+    fn normalize_compound<R: Regressor>(
+        i: usize,
+        compound_id: &str,
+        input: &SerrfInput,
+        config: &SerrfConfig,
+        regressor: &R,
+        qc_train_indices: &[usize],
+        qc_validate_indices: &[usize],
+        inj_norm: &[f64],
+        batch_idx: &[f64],
+        all_sample_indices: &[usize],
+        correlated_eligible: &[usize],
+    ) -> CompoundResult {
+        use crate::metrics::rsd;
+        use crate::model::{CompoundReport, SerrfWarning, SkipReason};
+
+        let seed = config.random_seed.wrapping_add(i as u64);
 
             let valid_qc_pairs: Vec<(usize, f64)> = qc_train_indices
                 .iter()
@@ -261,7 +309,7 @@ pub(crate) fn normalize_inner<R: Regressor>(
             if valid_qc_count < required {
                 return CompoundResult {
                     report: CompoundReport {
-                        compound_id: compound_id.clone(),
+                        compound_id: compound_id.to_string(),
                         normalized: false,
                         skip_reason: Some(SkipReason::InsufficientQc),
                         valid_qc_train_values: valid_qc_count,
@@ -269,7 +317,7 @@ pub(crate) fn normalize_inner<R: Regressor>(
                     },
                     normalized_row: None,
                     warnings: vec![SerrfWarning::CompoundSkipped {
-                        compound_id: compound_id.clone(),
+                        compound_id: compound_id.to_string(),
                         reason: SkipReason::InsufficientQc,
                     }],
                 };
@@ -317,7 +365,7 @@ pub(crate) fn normalize_inner<R: Regressor>(
                 Err(_) => {
                     return CompoundResult {
                         report: CompoundReport {
-                            compound_id: compound_id.clone(),
+                            compound_id: compound_id.to_string(),
                             normalized: false,
                             skip_reason: Some(SkipReason::ModelTrainingFailed),
                             valid_qc_train_values: valid_qc_count,
@@ -325,7 +373,7 @@ pub(crate) fn normalize_inner<R: Regressor>(
                         },
                         normalized_row: None,
                         warnings: vec![SerrfWarning::CompoundSkipped {
-                            compound_id: compound_id.clone(),
+                            compound_id: compound_id.to_string(),
                             reason: SkipReason::ModelTrainingFailed,
                         }],
                     }
@@ -342,7 +390,7 @@ pub(crate) fn normalize_inner<R: Regressor>(
                 _ => {
                     return CompoundResult {
                         report: CompoundReport {
-                            compound_id: compound_id.clone(),
+                            compound_id: compound_id.to_string(),
                             normalized: false,
                             skip_reason: Some(SkipReason::InvalidAnchor),
                             valid_qc_train_values: valid_qc_count,
@@ -350,19 +398,20 @@ pub(crate) fn normalize_inner<R: Regressor>(
                         },
                         normalized_row: None,
                         warnings: vec![SerrfWarning::InvalidAnchor {
-                            compound_id: compound_id.clone(),
+                            compound_id: compound_id.to_string(),
                         }],
                     }
                 }
             };
 
-            let mut row: Vec<f64> = (0..n_samples)
+            let n = input.intensities.sample_ids.len();
+            let mut row: Vec<f64> = (0..n)
                 .map(|s| input.intensities.data[[i, s]])
                 .collect();
             let mut compound_warnings: Vec<SerrfWarning> = Vec::new();
             let mut invalid_prediction_count = 0usize;
 
-            for s in 0..n_samples {
+            for s in 0..n {
                 let raw = row[s];
                 if raw.is_nan() {
                     continue;
@@ -372,7 +421,7 @@ pub(crate) fn normalize_inner<R: Regressor>(
                     row[s] = f64::NAN;
                     invalid_prediction_count += 1;
                     compound_warnings.push(SerrfWarning::InvalidPrediction {
-                        compound_id: compound_id.clone(),
+                        compound_id: compound_id.to_string(),
                         sample_id: input.intensities.sample_ids[s].clone(),
                     });
                 } else {
@@ -396,7 +445,7 @@ pub(crate) fn normalize_inner<R: Regressor>(
 
             CompoundResult {
                 report: CompoundReport {
-                    compound_id: compound_id.clone(),
+                    compound_id: compound_id.to_string(),
                     normalized: true,
                     skip_reason: None,
                     qc_train_rsd_before,
@@ -409,8 +458,7 @@ pub(crate) fn normalize_inner<R: Regressor>(
                 normalized_row: Some(row),
                 warnings: compound_warnings,
             }
-        })
-        .collect();
+    }
 
     // Sequential assembly: write rows into normalized_data, collect reports and warnings.
     let mut normalized_data = input.intensities.data.clone();
@@ -597,7 +645,7 @@ mod tests {
     fn constant_regressor_preserves_output_shape() {
         let input = fixture_input("tiny");
         let config = small_config();
-        let out = normalize_inner(&input, &config, &ConstantRegressor(100.0)).unwrap();
+        let out = normalize_inner(&input, &config, &ConstantRegressor(100.0), None).unwrap();
         assert_eq!(out.intensities.compound_ids, input.intensities.compound_ids);
         assert_eq!(out.intensities.sample_ids, input.intensities.sample_ids);
         assert_eq!(out.intensities.data.shape(), input.intensities.data.shape());
@@ -607,7 +655,7 @@ mod tests {
     fn nan_regressor_produces_invalid_anchor_skip() {
         let input = fixture_input("tiny");
         let config = small_config();
-        let out = normalize_inner(&input, &config, &NanRegressor).unwrap();
+        let out = normalize_inner(&input, &config, &NanRegressor, None).unwrap();
         // All compounds skipped due to invalid anchor (mean of NaN predictions)
         assert_eq!(out.report.compounds_normalized, 0);
         for cr in &out.report.compounds {
@@ -630,7 +678,7 @@ mod tests {
             ..SerrfConfig::default()
         };
         // Constant regressor with valid constant so normalization proceeds
-        let out = normalize_inner(&input, &config, &ConstantRegressor(10.0)).unwrap();
+        let out = normalize_inner(&input, &config, &ConstantRegressor(10.0), None).unwrap();
         // sample_001 was NaN in raw, must still be NaN
         assert!(out.intensities.data[[0, 3]].is_nan());
     }
@@ -652,7 +700,7 @@ mod tests {
             nan_indices: vec![3],
             constant: 10.0,
         };
-        let out = normalize_inner(&input, &config, &regressor).unwrap();
+        let out = normalize_inner(&input, &config, &regressor, None).unwrap();
         assert!(out.intensities.data[[0, 3]].is_nan());
         assert!(out.report.compounds[0].invalid_prediction_count > 0);
         let has_invalid_warn = out
@@ -681,7 +729,7 @@ mod tests {
         // To test InsufficientQc, set a NaN in the QC value.
         let csv_int2 = "compound,qc_001,sample_001\nfoo,,15.0\n";
         let input2 = load_input(csv_int2.as_bytes(), csv_meta.as_bytes()).unwrap();
-        let out = normalize_inner(&input2, &config, &ConstantRegressor(10.0)).unwrap();
+        let out = normalize_inner(&input2, &config, &ConstantRegressor(10.0), None).unwrap();
         assert!(!out.report.compounds[0].normalized);
         assert!(matches!(
             out.report.compounds[0].skip_reason,
@@ -699,7 +747,7 @@ mod tests {
             min_qc_train_samples: 5, // impossible with 1 QC sample
             ..SerrfConfig::default()
         };
-        let result = normalize_inner(&input, &config, &ConstantRegressor(10.0));
+        let result = normalize_inner(&input, &config, &ConstantRegressor(10.0), None);
         assert!(matches!(
             result,
             Err(SerrfError::InsufficientQcSamples { .. })
@@ -718,8 +766,8 @@ mod tests {
             qc_validation_fraction: 0.0,
             ..SerrfConfig::default()
         };
-        let out1 = normalize_inner(&input, &config, &ConstantRegressor(100.0)).unwrap();
-        let out2 = normalize_inner(&input, &config, &ConstantRegressor(100.0)).unwrap();
+        let out1 = normalize_inner(&input, &config, &ConstantRegressor(100.0), None).unwrap();
+        let out2 = normalize_inner(&input, &config, &ConstantRegressor(100.0), None).unwrap();
         for i in 0..out1.intensities.data.nrows() {
             for j in 0..out1.intensities.data.ncols() {
                 let a = out1.intensities.data[[i, j]];
