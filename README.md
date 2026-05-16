@@ -154,7 +154,6 @@ Skipped compounds have their raw values copied unchanged to the output.
 ## Limitations
 
 - Batch encoding is integer-based. One-hot encoding would be more correct for large batch counts.
-- No log-space normalization mode (planned).
 - `use-correlated-compounds` is off by default; it increases runtime and can remove biological signal if biological variation correlates with injection order.
 - Numerically validated on the Shiny-SERRF example dataset (same RSD improvement direction); output values are not bit-for-bit identical to SERRFweb or pySERRF due to different RF implementations.
 
