@@ -14,18 +14,34 @@ import zipfile
 import xml.etree.ElementTree as ET
 
 
+def column_index(cell_ref):
+    """Return the 0-based column of a cell reference such as "AB12"."""
+    n = 0
+    for ch in cell_ref:
+        if not ch.isalpha():
+            break
+        n = n * 26 + ord(ch.upper()) - 64
+    return n - 1
+
+
 def load_xlsx(path):
     NS = {"x": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
 
     with zipfile.ZipFile(path) as z:
         ss = ET.fromstring(z.read("xl/sharedStrings.xml"))
-        strings = [t.text or "" for t in ss.findall(".//x:t", NS)]
+        # One entry per <si>; rich-text strings hold several <t> runs.
+        strings = ["".join(t.text or "" for t in si.iter(f"{{{NS['x']}}}t"))
+                   for si in ss.findall("x:si", NS)]
 
         ws = ET.fromstring(z.read("xl/worksheets/sheet1.xml"))
 
         def parse_row(row_el):
+            # Excel leaves blank cells out; place each value by its "r" column.
             cells = []
             for c in row_el.findall("x:c", NS):
+                col = column_index(c.get("r")) if c.get("r") else len(cells)
+                while len(cells) < col:
+                    cells.append(None)
                 v = c.find("x:v", NS)
                 t = c.get("t")
                 if v is not None:
