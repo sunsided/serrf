@@ -149,3 +149,60 @@ fn invalid_metadata_exits_nonzero() {
         .assert()
         .failure();
 }
+
+#[test]
+fn report_is_written_when_no_compound_is_normalized() {
+    let intensities = tmp("all_skipped_intensities.csv");
+    let metadata = tmp("all_skipped_metadata.csv");
+    let report = tmp("all_skipped_report.json");
+    std::fs::write(&intensities, "compound,q1,q2,q3,q4,q5,s1\nfoo,,,,,,5\n").unwrap();
+    std::fs::write(
+        &metadata,
+        "sample_id,sample_type,batch,injection_order\n\
+         q1,qc,A,1\nq2,qc,A,2\nq3,qc,A,3\nq4,qc,A,4\nq5,qc,A,5\ns1,sample,A,6\n",
+    )
+    .unwrap();
+    let _ = std::fs::remove_file(&report);
+
+    Command::cargo_bin("serrf")
+        .unwrap()
+        .args([
+            "normalize",
+            "--intensities",
+            intensities.to_str().unwrap(),
+            "--metadata",
+            metadata.to_str().unwrap(),
+            "--output",
+            tmp("all_skipped.csv").to_str().unwrap(),
+            "--report",
+            report.to_str().unwrap(),
+            "--quiet",
+        ])
+        .assert()
+        .failure();
+
+    let text = std::fs::read_to_string(&report).expect("report must exist after failure");
+    assert!(text.contains("insufficient_qc"), "report: {text}");
+}
+
+#[test]
+fn fraction_outside_unit_range_is_rejected() {
+    Command::cargo_bin("serrf")
+        .unwrap()
+        .args([
+            "normalize",
+            "--intensities",
+            "unused.csv",
+            "--metadata",
+            "unused.csv",
+            "--output",
+            "unused.csv",
+            "--report",
+            "unused.json",
+            "--min-qc-non-missing-fraction",
+            "1.5",
+        ])
+        .assert()
+        .failure()
+        .stderr(predicates::str::contains("must be between 0 and 1"));
+}

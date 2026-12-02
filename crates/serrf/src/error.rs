@@ -43,10 +43,6 @@ pub enum SerrfError {
     #[error("not enough QC samples: got {got}, need at least {need}")]
     InsufficientQcSamples { got: usize, need: usize },
 
-    /// The random forest model failed to train or predict for the named compound.
-    #[error("model training or prediction failed for compound '{compound_id}': {reason}")]
-    ModelFailed { compound_id: String, reason: String },
-
     /// An unexpected internal invariant was violated.
     #[error("internal error: {0}")]
     Internal(String),

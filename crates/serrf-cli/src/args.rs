@@ -7,10 +7,6 @@ pub struct Args {
     #[command(subcommand)]
     pub command: Command,
 
-    /// Verbosity: -v for info, -vv for debug
-    #[arg(short, long, action = clap::ArgAction::Count, global = true)]
-    pub verbose: u8,
-
     /// Suppress stderr summary
     #[arg(long, global = true)]
     pub quiet: bool,
@@ -46,14 +42,14 @@ pub struct NormalizeArgs {
 
     /// Maximum tree depth (omit for unlimited)
     #[arg(long)]
-    pub max_depth: Option<usize>,
+    pub max_depth: Option<u16>,
 
     /// Minimum samples per leaf node
     #[arg(long, default_value = "1")]
     pub min_samples_leaf: usize,
 
     /// Fraction of QC samples held out as validation (when no explicit validate samples)
-    #[arg(long, default_value = "0.2")]
+    #[arg(long, default_value = "0.2", value_parser = parse_fraction)]
     pub qc_validation_fraction: f64,
 
     /// Random seed for reproducibility
@@ -61,7 +57,7 @@ pub struct NormalizeArgs {
     pub seed: u64,
 
     /// Minimum fraction of QC samples that must be non-missing per compound
-    #[arg(long, default_value = "0.6")]
+    #[arg(long, default_value = "0.6", value_parser = parse_fraction)]
     pub min_qc_non_missing_fraction: f64,
 
     /// Near-zero threshold for predictions and anchors
@@ -75,4 +71,14 @@ pub struct NormalizeArgs {
     /// Train RF on log-transformed intensities (recommended for log-normal data)
     #[arg(long, default_value = "false")]
     pub log_space: bool,
+}
+
+/// Parse a fraction and reject values outside `0..=1`, including NaN.
+fn parse_fraction(s: &str) -> Result<f64, String> {
+    let v: f64 = s.parse().map_err(|e| format!("{e}"))?;
+    if (0.0..=1.0).contains(&v) {
+        Ok(v)
+    } else {
+        Err(format!("must be between 0 and 1, got {v}"))
+    }
 }

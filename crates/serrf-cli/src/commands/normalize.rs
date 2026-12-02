@@ -2,7 +2,7 @@ use crate::args::NormalizeArgs;
 use crate::output::print_summary;
 use anyhow::{Context, Result};
 use indicatif::{ProgressBar, ProgressStyle};
-use serrf::{SerrfConfig, load_input, normalize, normalize_with_callback, write_intensities};
+use serrf::{SerrfConfig, load_input, normalize_with_callback, write_intensities};
 use std::fs::File;
 
 pub fn run(args: &NormalizeArgs, quiet: bool) -> Result<()> {
@@ -26,38 +26,39 @@ pub fn run(args: &NormalizeArgs, quiet: bool) -> Result<()> {
 
     let input = load_input(int_file, meta_file).with_context(|| "parsing input files")?;
 
-    let output = if quiet {
-        normalize(&input, &config).with_context(|| "running SERRF normalization")?
+    let pb = if quiet {
+        ProgressBar::hidden()
     } else {
-        let n = input.intensities.compound_ids.len() as u64;
-        let pb = ProgressBar::new(n);
-        pb.set_style(
-            ProgressStyle::with_template(
-                "{spinner:.green} [{elapsed_precise}] [{bar:40.cyan/blue}] {pos}/{len} compounds",
-            )
-            .unwrap()
-            .progress_chars("=>-"),
-        );
-        let out = normalize_with_callback(&input, &config, || pb.inc(1))
-            .with_context(|| "running SERRF normalization")?;
-        pb.finish_and_clear();
-        out
+        ProgressBar::new(input.intensities.compound_ids.len() as u64)
     };
+    pb.set_style(
+        ProgressStyle::with_template(
+            "{spinner:.green} [{elapsed_precise}] [{bar:40.cyan/blue}] {pos}/{len} compounds",
+        )
+        .unwrap()
+        .progress_chars("=>-"),
+    );
+    let output = normalize_with_callback(&input, &config, || pb.inc(1))
+        .with_context(|| "running SERRF normalization")?;
+    pb.finish_and_clear();
+
+    // Write the report first: when nothing was normalized, it holds the skip reasons.
+    let report_file = File::create(&args.report)
+        .with_context(|| format!("creating report file {:?}", args.report))?;
+    serde_json::to_writer_pretty(report_file, &output.report)
+        .with_context(|| "writing JSON report")?;
 
     if output.report.compounds_normalized == 0 {
-        anyhow::bail!("no compounds were normalized — check input data and QC sample count");
+        anyhow::bail!(
+            "no compounds were normalized; see skip reasons in {:?}",
+            args.report
+        );
     }
 
     // Write normalized CSV
     let out_file = File::create(&args.output)
         .with_context(|| format!("creating output file {:?}", args.output))?;
     write_intensities(&output.intensities, out_file).with_context(|| "writing normalized CSV")?;
-
-    // Write JSON report
-    let report_file = File::create(&args.report)
-        .with_context(|| format!("creating report file {:?}", args.report))?;
-    serde_json::to_writer_pretty(report_file, &output.report)
-        .with_context(|| "writing JSON report")?;
 
     if !quiet {
         print_summary(&output.report);

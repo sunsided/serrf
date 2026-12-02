@@ -13,8 +13,9 @@ Original paper:
 > Systematic Error Removal Using Random Forest for Normalizing Large-Scale Untargeted Lipidomics Data.
 > *Analytical Chemistry*, 91(5), 3590-3596. https://doi.org/10.1021/acs.analchem.8b05592
 
-The example dataset bundled in `examples/shiny/` and `SERRF example dataset.xlsx` is taken from the
-[Shiny-SERRF repository](https://github.com/slfan2013/Shiny-SERRF) (MIT License) and is used here
+The example dataset bundled in `examples/shiny/` is converted from `SERRF example dataset.xlsx`
+(not included here; download it from
+the [Shiny-SERRF repository](https://github.com/slfan2013/Shiny-SERRF), MIT License) and is used here
 for validation purposes.
 
 ---
@@ -103,14 +104,13 @@ All flags:
 | `--trees` | 500 | Number of RF trees per compound |
 | `--max-depth` | unlimited | Maximum tree depth |
 | `--min-samples-leaf` | 1 | Minimum samples per leaf |
-| `--qc-validation-fraction` | 0.2 | Fraction of QC held out as validation (when no explicit validate samples) |
+| `--qc-validation-fraction` | 0.2 | Fraction of QC held out as validation (when no explicit validate samples), 0 to 1 |
 | `--seed` | 42 | Random seed |
-| `--min-qc-non-missing-fraction` | 0.6 | Minimum fraction of non-missing QC values required per compound |
+| `--min-qc-non-missing-fraction` | 0.6 | Minimum fraction of non-missing QC values required per compound, 0 to 1 (at least 2 values are always required) |
 | `--epsilon` | 1e-12 | Near-zero threshold |
 | `--use-correlated-compounds` | false | Include other compound intensities as predictors |
 | `--log-space` | false | Train RF on log-transformed intensities (recommended for log-normal data) |
 | `--quiet` | false | Suppress stderr summary |
-| `-v` / `-vv` | | Verbose / debug logging |
 
 ---
 
@@ -145,9 +145,13 @@ The report includes a `warnings` array. Compounds are skipped when:
 
 - `insufficient_qc`: too few non-missing QC values.
 - `invalid_anchor`: the mean RF prediction at QC training samples is near zero or non-finite.
-- `model_training_failed` / `prediction_failed`: the RF model failed.
+- `model_training_failed` / `prediction_failed`: the RF model failed. The warning's `detail` field holds the model's error message.
 
 Skipped compounds have their raw values copied unchanged to the output.
+
+In `--log-space` mode, values of zero or below have no logarithm and are copied unchanged.
+
+If no compound is normalized, the CLI exits with an error but still writes the report.
 
 ---
 

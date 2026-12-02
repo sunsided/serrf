@@ -29,7 +29,8 @@ pub fn median(values: &[f64]) -> Option<f64> {
     finite.sort_by(|a, b| a.partial_cmp(b).unwrap());
     let n = finite.len();
     if n % 2 == 0 {
-        Some((finite[n / 2 - 1] + finite[n / 2]) / 2.0)
+        // `midpoint` does not overflow to infinity for two large values.
+        Some(finite[n / 2 - 1].midpoint(finite[n / 2]))
     } else {
         Some(finite[n / 2])
     }
@@ -108,6 +109,11 @@ mod tests {
     #[test]
     fn median_odd_count() {
         assert_eq!(median(&[3.0, 1.0, 2.0]), Some(2.0));
+    }
+
+    #[test]
+    fn median_of_two_large_values_is_finite() {
+        assert_eq!(median(&[f64::MAX, f64::MAX]), Some(f64::MAX));
     }
 
     #[test]

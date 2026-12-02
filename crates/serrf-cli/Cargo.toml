@@ -16,8 +16,6 @@ path = "src/main.rs"
 [dependencies]
 serrf.workspace = true
 clap.workspace = true
-tracing.workspace = true
-tracing-subscriber.workspace = true
 serde_json.workspace = true
 anyhow.workspace = true
 indicatif.workspace = true

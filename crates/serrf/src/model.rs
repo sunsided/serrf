@@ -75,7 +75,7 @@ pub struct SerrfConfig {
     /// cost of runtime.
     pub n_trees: usize,
     /// Maximum depth of each tree. `None` grows trees until leaves are pure.
-    pub max_depth: Option<usize>,
+    pub max_depth: Option<u16>,
     /// Minimum number of samples required to be in a leaf node.
     pub min_samples_leaf: usize,
     /// Fraction of QC samples held out as a validation set when no explicit `Validate` samples
@@ -204,13 +204,16 @@ pub enum SerrfWarning {
     CompoundSkipped {
         compound_id: String,
         reason: SkipReason,
+        /// Backend message for model failures. `None` for the other reasons.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        detail: Option<String>,
     },
     /// A single-sample RF prediction was invalid; that sample's value was set to `NaN`.
     InvalidPrediction {
         compound_id: String,
         sample_id: String,
     },
-    /// The QC validation split was skipped because there were too few QC samples.
+    /// A validation split was requested, but there were too few QC samples to make one.
     ValidationSplitSkipped { n_qc: usize },
     /// The RF anchor (mean prediction at QC training samples) was invalid.
     InvalidAnchor { compound_id: String },
