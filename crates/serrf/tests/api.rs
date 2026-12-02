@@ -1,9 +1,9 @@
 use serrf::{
-    load_input, normalize, normalize_with_callback, write_intensities, SerrfConfig, SerrfError,
+    SerrfConfig, SerrfError, load_input, normalize, normalize_with_callback, write_intensities,
 };
 use std::path::Path;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 fn fixture(parts: &[&str]) -> std::path::PathBuf {
     let mut p = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
@@ -38,10 +38,7 @@ fn tiny_config() -> SerrfConfig {
 fn output_shape_matches_input() {
     let input = tiny_input();
     let out = normalize(&input, &tiny_config()).unwrap();
-    assert_eq!(
-        out.intensities.data.shape(),
-        input.intensities.data.shape()
-    );
+    assert_eq!(out.intensities.data.shape(), input.intensities.data.shape());
     assert_eq!(out.intensities.compound_ids, input.intensities.compound_ids);
     assert_eq!(out.intensities.sample_ids, input.intensities.sample_ids);
 }
@@ -52,9 +49,15 @@ fn report_totals_are_consistent() {
     let out = normalize(&input, &tiny_config()).unwrap();
     let r = &out.report;
     assert_eq!(r.compounds_total, input.intensities.compound_ids.len());
-    assert_eq!(r.compounds_normalized + r.compounds_skipped, r.compounds_total);
+    assert_eq!(
+        r.compounds_normalized + r.compounds_skipped,
+        r.compounds_total
+    );
     assert_eq!(r.samples_total, input.intensities.sample_ids.len());
-    assert!(r.compounds_normalized > 0, "expected at least one compound normalized");
+    assert!(
+        r.compounds_normalized > 0,
+        "expected at least one compound normalized"
+    );
 }
 
 #[test]
@@ -70,7 +73,10 @@ fn explicit_validate_samples_used() {
     let out = normalize(&input, &tiny_config()).unwrap();
     let r = &out.report;
     assert!(!r.validation_split_skipped, "expected validation to run");
-    assert!(r.qc_validate_samples > 0, "expected at least one validate sample");
+    assert!(
+        r.qc_validate_samples > 0,
+        "expected at least one validate sample"
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -122,8 +128,7 @@ fn write_then_reparse_normalized_output() {
     let mut buf: Vec<u8> = Vec::new();
     write_intensities(&out.intensities, &mut buf).expect("write failed");
 
-    let reparsed =
-        serrf::parse_intensities(buf.as_slice()).expect("reparse failed");
+    let reparsed = serrf::parse_intensities(buf.as_slice()).expect("reparse failed");
     assert_eq!(reparsed.compound_ids, out.intensities.compound_ids);
     assert_eq!(reparsed.sample_ids, out.intensities.sample_ids);
     assert_eq!(reparsed.data.shape(), out.intensities.data.shape());

@@ -849,11 +849,9 @@ mod tests {
 
     #[test]
     fn insufficient_qc_compound_skipped() {
-        // Only 1 QC value but threshold requires more
-        let csv_int = "compound,qc_001,sample_001\nfoo,10.0,15.0\n";
+        // The only QC value is missing, so the compound is skipped.
         let csv_meta = "sample_id,sample_type,batch,injection_order\n\
                         qc_001,qc,A,1\nsample_001,sample,A,2\n";
-        let input = load_input(csv_int.as_bytes(), csv_meta.as_bytes()).unwrap();
         let config = SerrfConfig {
             min_qc_train_samples: 1,
             min_qc_validate_samples: 0,
@@ -861,8 +859,6 @@ mod tests {
             min_qc_non_missing_fraction: 1.0, // require all QC non-missing
             ..SerrfConfig::default()
         };
-        // With only 1 QC sample, required = ceil(1.0 * 1) = 1 -- actually sufficient.
-        // To test InsufficientQc, set a NaN in the QC value.
         let csv_int2 = "compound,qc_001,sample_001\nfoo,,15.0\n";
         let input2 = load_input(csv_int2.as_bytes(), csv_meta.as_bytes()).unwrap();
         let out = normalize_inner(&input2, &config, &ConstantRegressor(10.0), None).unwrap();
