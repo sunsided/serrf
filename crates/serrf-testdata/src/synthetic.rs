@@ -76,7 +76,7 @@ pub fn generate_dataset(cfg: &SyntheticConfig) -> SerrfInput {
             && (pos % qc_interval == 0 || pos + (cfg.n_qc - qc_placed) >= total - pos);
         let is_validate = !is_qc
             && validate_placed < cfg.n_validate
-            && (pos + validate_interval - validate_offset).is_multiple_of(validate_interval);
+            && (pos + validate_interval - validate_offset) % validate_interval == 0;
 
         let (stype, prefix) = if is_qc {
             qc_placed += 1;
