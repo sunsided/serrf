@@ -155,6 +155,28 @@ If no compound is normalized, the CLI exits with an error but still writes the r
 
 ---
 
+## Verification
+
+Property tests (proptest) run with `cargo test`. Kani proofs cover the small numeric helpers
+(QC threshold, injection-order scaling, improvement ratio) for every `f64` input:
+
+```bash
+cargo kani -p serrf
+```
+
+To run both inside a CPU- and memory-capped cgroup (Linux with systemd):
+
+```bash
+scripts/verify-bounded.sh            # proptest + kani
+scripts/verify-bounded.sh kani       # one of: proptest, kani
+MEM_MAX=8G CPU_QUOTA=200% scripts/verify-bounded.sh
+```
+
+Defaults: 4 GiB memory (no swap), 4 cores, 4 rayon threads, 20 minutes per step. A job
+that goes over the memory cap is killed, not swapped.
+
+---
+
 ## Limitations
 
 - Batch encoding is integer-based. One-hot encoding would be more correct for large batch counts.

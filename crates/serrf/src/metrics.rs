@@ -47,6 +47,9 @@ pub fn improvement_ratio(before: Option<f64>, after: Option<f64>, epsilon: f64) 
     Some(b / a)
 }
 
+#[cfg(kani)]
+mod verification;
+
 #[cfg(test)]
 mod tests {
     use super::*;

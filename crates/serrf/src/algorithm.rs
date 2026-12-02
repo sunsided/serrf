@@ -659,6 +659,12 @@ fn to_dense_matrix(arr: &Array2<f64>) -> smartcore::linalg::basic::matrix::Dense
 }
 
 #[cfg(test)]
+mod proptests;
+
+#[cfg(kani)]
+mod verification;
+
+#[cfg(test)]
 pub(crate) mod test_regressors {
     use super::*;
 

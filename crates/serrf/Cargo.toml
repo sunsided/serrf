@@ -22,3 +22,8 @@ rayon.workspace = true
 
 [dev-dependencies]
 serde_json.workspace = true
+proptest.workspace = true
+
+[lints.rust]
+# Kani proof harnesses live behind `cfg(kani)`; see scripts/verify-bounded.sh.
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)"] }
