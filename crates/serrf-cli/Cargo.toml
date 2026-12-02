@@ -12,6 +12,8 @@ readme = "../../README.md"
 [[bin]]
 name = "serrf"
 path = "src/main.rs"
+# Shares the name of the `serrf` library; documenting both collides in target/doc/serrf.
+doc = false
 
 [dependencies]
 serrf.workspace = true
