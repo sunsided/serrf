@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 All crates in the workspace (`serrf`, `serrf-cli`, `serrf-testdata`) share one version.
 
+## [0.2.1] - 2026-12-02
+
+### Fixed
+
+- `serrf-testdata` builds on its declared MSRV (Rust 1.85). Versions 0.1.0 and 0.2.0
+  used `usize::is_multiple_of`, which needs Rust 1.87.
+
 ## [0.2.0] - 2026-12-02
 
 ### Breaking
@@ -54,5 +61,6 @@ All crates in the workspace (`serrf`, `serrf-cli`, `serrf-testdata`) share one v
 
 Initial release.
 
+[0.2.1]: https://github.com/sunsided/serrf/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/sunsided/serrf/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/sunsided/serrf/releases/tag/v0.1.0

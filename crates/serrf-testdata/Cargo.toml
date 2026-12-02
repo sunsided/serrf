@@ -1,6 +1,6 @@
 [package]
 name = "serrf-testdata"
-version = "0.2.0"
+version = "0.2.1"
 edition.workspace = true
 description = "Synthetic metabolomics dataset generator for testing SERRF normalization"
 license.workspace = true
